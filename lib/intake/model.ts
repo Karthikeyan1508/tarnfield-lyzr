@@ -16,6 +16,8 @@ export type Approval = {
   text: string
 }
 export type Revision = {
+  issued: string | null
+  claimCount: number | null
   revision: number
   at: string
   actor: string

@@ -55,7 +55,9 @@ function Evidence({ run }: { run: AgentRun }) {
         </Alert>
       )}
       <section className="flex flex-col gap-2">
-        <h3 className="font-semibold">Document classification</h3>
+        <h3 className="text-base font-semibold tracking-tight">
+          Document classification
+        </h3>
         {report.documents.map((d) => (
           <div
             key={d.id}
@@ -73,12 +75,14 @@ function Evidence({ run }: { run: AgentRun }) {
       </section>
       <Separator />
       <section>
-        <h3 className="font-semibold">Source comparison</h3>
+        <h3 className="text-base font-semibold tracking-tight">
+          Source comparison
+        </h3>
         <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
           A match means the cited value agrees with the saved field. Check all
           new or different values against the originals.
         </p>
-        <dl className="mt-1 divide-y">
+        <dl className="mt-4 divide-y rounded-xl border px-4">
           {report.facts.map((f) => (
             <div
               key={f.field + f.sourceId}
@@ -86,11 +90,11 @@ function Evidence({ run }: { run: AgentRun }) {
             >
               <dt className="flex flex-wrap items-center justify-between gap-1 text-muted-foreground">
                 {labels[f.field]}
-                <Badge variant={f.match ? "secondary" : "outline"}>
+                <Badge variant={f.match ? "ready" : "attention"}>
                   {f.match ? "Matches" : "Check source"}
                 </Badge>
               </dt>
-              <dd className="font-medium wrap-anywhere tabular-nums">
+              <dd className="font-semibold wrap-anywhere tabular-nums">
                 {f.verbatim}
               </dd>
               <dd className="text-xs wrap-anywhere text-muted-foreground">
@@ -155,7 +159,9 @@ export function DocumentRead({
           <ScanText className="size-5" />
         </div>
         <div>
-          <h3 className="font-semibold">Document intelligence</h3>
+          <h3 className="text-base font-semibold tracking-tight">
+            Document intelligence
+          </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">
             Independent first read · Lyzr
           </p>

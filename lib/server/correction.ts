@@ -13,6 +13,7 @@ import { IntakeFailure, type Staff } from "./workspace.ts"
 export type CurrentReview = {
   id: string
   submission_id: string
+  referral_id: string | null
   revision: number
   packet: Packet
   result: CorrectionPreview["result"]
@@ -155,6 +156,11 @@ export async function prepareCorrection(
     !base.docs[digest],
     "This document is already on file, including previous revisions."
   )
+  if (base.referral_id)
+    requireEvidence(
+      /\.pdf$/i.test(file.name),
+      "Refresh a referral with a new loss history PDF only."
+    )
   const original = base.packet
   let packet: Packet,
     attachment: Attachment,
@@ -195,6 +201,11 @@ export async function prepareCorrection(
       "Use a supported application, schedule or loss history for the same applicant and reference."
     )
     attachment = single.attachments[0]
+    if (base.referral_id)
+      requireEvidence(
+        attachment.kind === "loss",
+        "Refresh a referral with a new loss history PDF only."
+      )
     requireEvidence(
       original.reference && single.reference === original.reference,
       "The corrected file must carry this submission’s reference."
@@ -231,10 +242,24 @@ export async function prepareCorrection(
     .sort()
     .join(".")
   const { result, messages } = assess(packet, day)
+  if (base.referral_id) {
+    requireEvidence(
+      result.finding !== "HOLD" && result.issues.length === 0,
+      "Upload a complete five-year loss history for the same coverage, issued within the last 90 days. " +
+        messages.join(" ")
+    )
+    requireEvidence(
+      result.guideVersion === base.result.guideVersion &&
+        result.propertyUSD === base.result.propertyUSD &&
+        result.finding === base.result.finding,
+      "The guide or underlying risk changed. This referral requires manual review."
+    )
+  }
   const revision = base.revision + 1
   const token = hash(
     JSON.stringify([
       base.id,
+      base.referral_id,
       actor.id,
       reason,
       file.name,

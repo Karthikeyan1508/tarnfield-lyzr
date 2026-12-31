@@ -1,7 +1,12 @@
 "use client"
 
 import { useState } from "react"
-import { ClipboardCheck, TriangleAlert } from "lucide-react"
+import {
+  ClipboardCheck,
+  TriangleAlert,
+  UserRoundCheck,
+  ChevronDown,
+} from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import {
@@ -39,10 +44,11 @@ import { demoDate } from "@/reference/appetite"
 import {
   DropdownMenu,
   DropdownMenuTrigger,
+  DropdownMenuGroup,
   DropdownMenuContent,
   DropdownMenuItem,
 } from "@/components/ui/dropdown-menu"
-import { ChevronDown } from "lucide-react"
+import { Badge } from "@/components/ui/badge"
 
 const actions = {
   quote: "Quote",
@@ -62,32 +68,60 @@ const effects = {
 
 export function DecisionSummary({ decision }: { decision: Decision }) {
   return (
-    <div className="flex flex-col gap-3">
-      {[decision, ...decision.events].map((entry) => (
-        <Alert key={"id" in entry ? entry.id : "initial"}>
-          <ClipboardCheck />
-          <AlertTitle>
-            {"assignee" in entry
-              ? "Assigned to " +
-                entry.assignee +
-                " · " +
-                roleTitles[entry.assigneeRole]
-              : ("event" in entry ? "Referral resolved · " : "") +
-                decisionLabels[entry.action]}
-          </AlertTitle>
-          <AlertDescription>
-            <p>
-              {entry.actor} · {roleTitles[entry.role]} ·{" "}
-              {new Date(entry.at).toLocaleString()}
-            </p>
-            <p className="wrap-anywhere whitespace-pre-wrap">{entry.reason}</p>
-            {"action" in entry && entry.action !== "refer" && (
-              <p>{effects[entry.action]}</p>
-            )}
-          </AlertDescription>
-        </Alert>
-      ))}
-    </div>
+    <section aria-label="Decision history" className="flex flex-col gap-4">
+      <h3 className="font-heading text-lg font-semibold tracking-tight">
+        Underwriting record
+      </h3>
+      <ol className="flex flex-col gap-5">
+        {[decision, ...decision.events].map((entry) => (
+          <li
+            key={"id" in entry ? entry.id : "initial"}
+            className="flex min-w-0 items-start gap-3.5"
+          >
+            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-full bg-accent text-accent-foreground">
+              {"assignee" in entry ? (
+                <UserRoundCheck className="size-4" aria-hidden />
+              ) : (
+                <ClipboardCheck className="size-4" aria-hidden />
+              )}
+            </span>
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5 wrap-anywhere">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="text-base font-semibold">
+                  {"assignee" in entry
+                    ? "Assigned to " +
+                      entry.assignee +
+                      " · " +
+                      roleTitles[entry.assigneeRole]
+                    : ("event" in entry ? "Referral resolved · " : "") +
+                      decisionLabels[entry.action]}
+                </h4>
+                {entry.revision != null && (
+                  <Badge variant="outline">Revision {entry.revision}</Badge>
+                )}
+              </div>
+              <p className="text-[0.8125rem] leading-relaxed text-muted-foreground">
+                {entry.actor} · {roleTitles[entry.role]} ·{" "}
+                <time dateTime={entry.at}>
+                  {new Date(entry.at).toLocaleString("en-US", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </time>
+              </p>
+              <p className="text-[0.9375rem] leading-relaxed whitespace-pre-wrap">
+                {entry.reason}
+              </p>
+              {"action" in entry && entry.action !== "refer" && (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {effects[entry.action]}
+                </p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </section>
   )
 }
 
@@ -205,7 +239,7 @@ export function DecisionControls({
   }
   return (
     <>
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm leading-relaxed wrap-anywhere text-muted-foreground">
         {options?.message ??
           (assigned
             ? "Awaiting review by " + assigned.assignee + "."
@@ -219,7 +253,7 @@ export function DecisionControls({
           " To practice a referral, start in the Underwriter view."}
       </p>
       <div
-        className="flex flex-wrap gap-2"
+        className="flex flex-wrap gap-2 empty:hidden"
         role="group"
         aria-label="Underwriting actions"
       >
@@ -260,12 +294,14 @@ export function DecisionControls({
               {assigned ? "Reassign" : "Assign reviewer"}
               <ChevronDown data-icon="inline-end" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent className="max-h-64 overflow-y-auto">
-              {available.map((r) => (
-                <DropdownMenuItem key={r.id} onClick={() => setChoice(r)}>
-                  {r.name} · {roleTitles[r.role]}
-                </DropdownMenuItem>
-              ))}
+            <DropdownMenuContent className="max-h-64 w-max max-w-[calc(100vw-2rem)] overflow-y-auto">
+              <DropdownMenuGroup>
+                {available.map((r) => (
+                  <DropdownMenuItem key={r.id} onClick={() => setChoice(r)}>
+                    {r.name} · {roleTitles[r.role]}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
         )}
@@ -278,7 +314,7 @@ export function DecisionControls({
       >
         {action && (
           <DialogContent
-            className="max-h-[90dvh] overflow-y-auto"
+            className="max-h-[90dvh] overflow-y-auto sm:max-w-xl"
             showCloseButton={!busy}
           >
             <DialogHeader>
@@ -295,19 +331,36 @@ export function DecisionControls({
                 {effects[action]}
               </DialogDescription>
             </DialogHeader>
-            <section className="flex flex-col gap-1 text-sm wrap-anywhere">
-              <h3 className="font-semibold">{file.name}</h3>
-              <p>
+            <section className="flex min-w-0 flex-col gap-2 rounded-xl bg-muted/60 p-5 text-sm wrap-anywhere">
+              <h3 className="text-lg font-semibold tracking-tight">
+                {file.name}
+              </h3>
+              <p className="text-xs text-muted-foreground">
                 {file.imported?.reference || file.id} · Revision{" "}
                 {remote?.revision ?? 1} · {file.result.guideVersion}
               </p>
-              {file.result.propertyUSD !== null && (
-                <p>Property value · {usd(file.result.propertyUSD)}</p>
-              )}
-              {file.glUSD !== null && (
-                <p>Liability limit · {usd(file.glUSD)}</p>
-              )}
-              <p>Guide result · {file.result.finding.replaceAll("_", " ")}</p>
+              <dl className="mt-2 flex flex-col gap-2.5 tabular-nums">
+                {file.result.propertyUSD !== null && (
+                  <div className="flex flex-wrap justify-between gap-1">
+                    <dt className="text-muted-foreground">Property value</dt>
+                    <dd className="font-semibold">
+                      {usd(file.result.propertyUSD)}
+                    </dd>
+                  </div>
+                )}
+                {file.glUSD !== null && (
+                  <div className="flex flex-wrap justify-between gap-1">
+                    <dt className="text-muted-foreground">Liability limit</dt>
+                    <dd className="font-semibold">{usd(file.glUSD)}</dd>
+                  </div>
+                )}
+                <div className="flex flex-wrap justify-between gap-1">
+                  <dt className="text-muted-foreground">Guide result</dt>
+                  <dd className="font-medium">
+                    {file.result.finding.replaceAll("_", " ")}
+                  </dd>
+                </div>
+              </dl>
             </section>
             {confirming ? (
               <div className="flex flex-col gap-2 text-sm">
@@ -319,7 +372,10 @@ export function DecisionControls({
                 <p className="wrap-anywhere whitespace-pre-wrap">
                   {reason.trim()}
                 </p>
-                <p role="status">
+                <p
+                  role="status"
+                  className="text-sm leading-relaxed text-muted-foreground"
+                >
                   {remote
                     ? "This permanently records your name, role, action and reason."
                     : "This practice action stays in this tab."}{" "}

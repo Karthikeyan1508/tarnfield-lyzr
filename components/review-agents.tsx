@@ -51,7 +51,7 @@ function Sources({ citations }: { citations: Reading[] }) {
     refs.set(location, [...(refs.get(location) ?? []), c.sourceId])
   }
   return (
-    <ul className="flex flex-col gap-1 text-xs wrap-anywhere text-muted-foreground">
+    <ul className="flex flex-col gap-1 border-l-2 pl-3 text-xs leading-relaxed wrap-anywhere text-muted-foreground">
       {Array.from(refs, ([location, ids]) => (
         <li key={location}>
           {location} · {ids.join(", ")}
@@ -109,8 +109,10 @@ function Report({ run }: { run: AgentRun<BriefReport> }) {
         </Alert>
       )}
       {report.sections.map((section) => (
-        <section key={section.topic} className="flex flex-col gap-1.5">
-          <h4 className="font-semibold">{headings[section.topic]}</h4>
+        <section key={section.topic} className="flex flex-col gap-2">
+          <h4 className="text-[0.9375rem] font-semibold tracking-tight">
+            {headings[section.topic]}
+          </h4>
           <p className="leading-relaxed wrap-anywhere">{section.sentence}</p>
           <Sources citations={section.citations} />
         </section>
@@ -146,8 +148,10 @@ function BrokerResult({
               </span>
             </div>
           )}
-          <section className="flex flex-col gap-2">
-            <h4 className="text-xs text-muted-foreground">Subject</h4>
+          <section className="flex flex-col gap-3 rounded-xl border bg-card p-4">
+            <h4 className="text-xs font-medium text-muted-foreground">
+              Subject
+            </h4>
             <p className="font-semibold wrap-anywhere">{draft.subject}</p>
             <Separator />
             <p className="leading-relaxed wrap-anywhere whitespace-pre-line">
@@ -270,7 +274,7 @@ function AgentStep<T>({
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <h3 className="font-semibold">{title}</h3>
+        <h3 className="text-base font-semibold tracking-tight">{title}</h3>
         <p className="text-xs text-muted-foreground">
           Lyzr · Synthetic cases only
         </p>
@@ -420,7 +424,10 @@ export function ReviewAgents(props: FollowUpProps) {
         />
       )}
       <Tabs key={reports} defaultValue="documents" className="gap-5">
-        <TabsList aria-label="Review agents" className="w-full">
+        <TabsList
+          aria-label="Review agents"
+          className="w-full justify-start overflow-x-auto"
+        >
           <TabsTrigger value="documents">1 · Documents</TabsTrigger>
           <TabsTrigger value="brief">2 · Brief</TabsTrigger>
           <TabsTrigger value="broker">3 · Broker</TabsTrigger>

@@ -31,7 +31,7 @@ export function IndustryMark({ industry }: { industry: string }) {
     <span
       aria-hidden
       className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-xl",
+        "flex size-9 shrink-0 items-center justify-center rounded-lg",
         tint
       )}
     >
@@ -42,11 +42,20 @@ export function IndustryMark({ industry }: { industry: string }) {
 
 export function CaseStatus({
   held,
+  expired,
   decision,
 }: {
   held: boolean
+  expired?: boolean
   decision?: Decision | null
 }) {
+  if (expired)
+    return (
+      <Badge variant="attention">
+        <CircleAlert />
+        Loss report expired
+      </Badge>
+    )
   if (decision)
     return (
       <Badge variant="secondary">

@@ -2,7 +2,13 @@ import { createHash } from "node:crypto"
 import { type DocumentReport } from "../agents/document.ts"
 import type { BriefReport } from "../agents/brief.ts"
 import type { BrokerReport } from "../agents/broker.ts"
-import { database, IntakeFailure, lockSQL, type Staff } from "./workspace.ts"
+import {
+  openReviewSQL,
+  database,
+  IntakeFailure,
+  lockSQL,
+  type Staff,
+} from "./workspace.ts"
 import { errors, loadRun, readReview, reservationSQL } from "./agent-runs.ts"
 import { AgentError } from "./lyzr.ts"
 import { flowConfig, executeFlow } from "./superflow.ts"
@@ -60,8 +66,7 @@ const finishSQL = `insert into tarnfield.audit_events(review_id,actor_id,event,d
  select r.id,st.id,e.event,e.detail from tarnfield.reviews r
  join tarnfield.staff st on st.id=$2 and st.active and st.role='assistant'
  cross join jsonb_to_recordset($3::jsonb) as e(event text,detail jsonb)
- where r.id=$1 and not exists(select from tarnfield.decisions where review_id=r.id)
- and not exists(select from tarnfield.reviews newer where newer.submission_id=r.submission_id and newer.revision>r.revision)
+ where r.id=$1 and ${openReviewSQL}
  and (select a.id from tarnfield.audit_events a where a.review_id=r.id
    and a.event in ($4,$5,$6) and a.detail->>'version'=$7 order by a.id desc limit 1)=$8
  returning id`

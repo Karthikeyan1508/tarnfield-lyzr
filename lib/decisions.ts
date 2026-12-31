@@ -16,6 +16,7 @@ export const decisionLabels = {
 }
 export type Reviewer = { id: string; name: string; role: "senior" | "cuo" }
 type Signature = {
+  revision?: number
   actorId: string
   actor: string
   role: keyof typeof roleTitles
@@ -45,6 +46,19 @@ export function reviewerName(decision?: Decision | null) {
   if (last?.event === "referral_assigned") return last.assignee
   if (decision?.action === "refer" && !last) return "Unassigned"
   return outcome(decision)?.actor
+}
+
+export function expiredReferral(
+  record: Pick<Imported["packet"], "claimCount" | "lossPeriod">,
+  decision: Decision | null | undefined,
+  day: string
+) {
+  return (
+    outcome(decision)?.action === "refer" &&
+    checkLoss(record.claimCount, record.lossPeriod, day).includes(
+      "STALE_LOSS_REPORT"
+    )
+  )
 }
 
 type Remote = NonNullable<Imported["remote"]>

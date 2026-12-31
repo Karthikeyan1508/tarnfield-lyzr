@@ -183,6 +183,7 @@ export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
   const [preview, setPreview] = useState<CorrectionPreview>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const refresh = remote.decision?.action === "refer"
   if (role !== "assistant") return null
   function reset() {
     setFile(undefined)
@@ -227,28 +228,38 @@ export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
     >
       <DialogTrigger render={<Button variant="outline" />}>
         <FileCheck2 data-icon="inline-start" />
-        Add corrected evidence
+        {refresh ? "Refresh loss report" : "Add corrected evidence"}
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {preview ? "Verify the correction" : "Add corrected evidence"}
+            {refresh
+              ? preview
+                ? "Verify updated loss history"
+                : "Refresh loss report"
+              : preview
+                ? "Verify the correction"
+                : "Add corrected evidence"}
           </DialogTitle>
           <DialogDescription>
-            {preview
-              ? "Saving creates a new review. Originals and approvals stay in History. Agent results must be regenerated for the new review."
-              : "Synthetic files only. Preview one corrected document for this case before saving. No agent runs automatically."}
+            {refresh
+              ? "Synthetic files only. Saving adds a revision to the same referral. The assigned reviewer must check the new evidence before deciding."
+              : preview
+                ? "Saving creates a new review. Originals and approvals stay in History. Agent results must be regenerated for the new review."
+                : "Synthetic files only. Preview one corrected document for this case before saving. No agent runs automatically."}
           </DialogDescription>
         </DialogHeader>
         <FieldGroup className={preview ? "hidden" : undefined}>
           <Field>
             <FieldLabel htmlFor="replacement">
-              Corrected document or broker confirmation
+              {refresh
+                ? "Updated loss history PDF"
+                : "Corrected document or broker confirmation"}
             </FieldLabel>
             <Input
               id="replacement"
               type="file"
-              accept=".pdf,.xlsx,.txt"
+              accept={refresh ? ".pdf" : ".pdf,.xlsx,.txt"}
               disabled={busy}
               onChange={(e) => {
                 setFile(e.target.files?.[0])
@@ -256,17 +267,18 @@ export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
               }}
             />
             <FieldDescription>
-              Use a revised application or loss history PDF, a Locations
-              workbook, or a UTF-8 TXT confirmation. Include the same submission
-              reference. Maximum 5 MB for PDF or XLSX and 16 KB for TXT.
+              {refresh
+                ? "Include the same applicant, reference and coverage, with five continuous years of history issued within 90 days. Maximum 5 MB."
+                : "Use a revised application or loss history PDF, a Locations workbook, or a UTF-8 TXT confirmation. Include the same submission reference. Maximum 5 MB for PDF or XLSX and 16 KB for TXT."}
             </FieldDescription>
-            {(!file || file.name.toLowerCase().endsWith(".txt")) && (
-              <FieldDescription>
-                For a property dispute, the reply must include matching From and
-                Subject headers and one line such as “Confirmed property value:
-                $10,800,000”. Check the sender independently.
-              </FieldDescription>
-            )}
+            {!refresh &&
+              (!file || file.name.toLowerCase().endsWith(".txt")) && (
+                <FieldDescription>
+                  For a property dispute, the reply must include matching From
+                  and Subject headers and one line such as “Confirmed property
+                  value: $10,800,000”. Check the sender independently.
+                </FieldDescription>
+              )}
           </Field>
           <Field>
             <FieldLabel htmlFor="correction-reason">
@@ -338,6 +350,11 @@ export function ReviewHistory({ history }: { history: Revision[] }) {
       {r.source && (
         <p>
           {r.source} · {r.reason}
+        </p>
+      )}
+      {r.issued && (
+        <p>
+          Loss report issued {r.issued} · Claims {r.claimCount ?? "Unknown"}
         </p>
       )}
       {r.applicationUSD != null && (

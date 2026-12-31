@@ -1,7 +1,16 @@
 "use client"
 
-import Image from "next/image"
-import { BookOpen, Sun, Moon, ChevronDown } from "lucide-react"
+import { Brand } from "@/components/brand"
+import {
+  BookOpen,
+  PanelsTopLeft,
+  Sun,
+  Moon,
+  ChevronDown,
+  FlaskConical,
+  Inbox,
+  LogOut,
+} from "lucide-react"
 import { useTheme } from "next-themes"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -40,7 +49,7 @@ function GuideDialog() {
         <BookOpen data-icon="inline-start" />
         <span className="hidden sm:inline">Appetite guide</span>
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Appetite guide</DialogTitle>
           <DialogDescription>
@@ -52,7 +61,9 @@ function GuideDialog() {
         <dl className="flex flex-col divide-y text-sm">
           {Object.entries(guide.rules).map(([id, rule]) => (
             <div key={id} className="flex items-start gap-4 py-3">
-              <dt className="font-mono text-muted-foreground">{id}</dt>
+              <dt>
+                <Badge variant="outline">{id}</Badge>
+              </dt>
               <dd className="flex-1 leading-relaxed">{rule}</dd>
             </div>
           ))}
@@ -87,23 +98,21 @@ export function WorkspaceHeader({
       : "Compliance"
   const { resolvedTheme, setTheme } = useTheme()
   return (
-    <header className="border-b bg-background">
-      <div className="mx-auto flex h-17 max-w-7xl items-center justify-between gap-2 px-4 sm:px-8 lg:px-12">
-        <div className="flex items-center gap-2">
-          <Image src="/icon.svg" alt="" width={32} height={32} unoptimized />
-          <span className="text-xl font-semibold tracking-tight">
-            Tarnfield
-          </span>
+    <header className="border-b bg-card lg:ml-56">
+      <div className="mx-auto flex h-15 max-w-[1440px] items-center justify-between gap-1 px-4 sm:px-8 xl:px-12">
+        <div className="flex items-center gap-3 lg:hidden">
+          <Brand />
+        </div>
+        <div className="hidden items-center gap-3 text-sm lg:flex">
+          <PanelsTopLeft className="size-4 text-muted-foreground" />
+          <span className="font-medium">Underwriting</span>
           <Separator
             orientation="vertical"
-            className="mx-2 hidden md:block data-vertical:h-5"
+            className="mx-1 data-vertical:h-4"
           />
-          <span className="hidden text-sm text-muted-foreground md:inline">
-            Underwriting
+          <span className="text-muted-foreground">
+            {staff ? "Shared workspace" : "Sample workspace"}
           </span>
-          <Badge variant="secondary" className="ml-1 hidden lg:inline-flex">
-            {staff ? "Shared" : "Demo"}
-          </Badge>
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
           <GuideDialog />
@@ -121,7 +130,7 @@ export function WorkspaceHeader({
           </Button>
           <Separator
             orientation="vertical"
-            className="mx-2 data-vertical:h-6"
+            className="mx-1 hidden sm:mx-2 sm:block data-vertical:h-6"
           />
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -144,10 +153,19 @@ export function WorkspaceHeader({
               <span className="hidden sm:inline">{views[view]}</span>
               <ChevronDown data-icon="inline-end" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-64">
+            <DropdownMenuContent
+              align="end"
+              sideOffset={10}
+              className="w-72 max-w-[calc(100vw-2rem)]"
+            >
               <DropdownMenuGroup>
                 <DropdownMenuLabel>
-                  {identity.name} · {staff ? roleTitle : "Sample workspace"}
+                  <span className="block text-sm font-semibold wrap-anywhere text-foreground">
+                    {identity.name}
+                  </span>
+                  <span className="mt-0.5 block">
+                    {staff ? roleTitle : "Sample workspace"}
+                  </span>
                 </DropdownMenuLabel>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
@@ -163,9 +181,9 @@ export function WorkspaceHeader({
                       {staff &&
                         (staff.role === "compliance" ||
                           homeView(staff.role) !== id) && (
-                          <span className="text-xs text-muted-foreground">
+                          <Badge variant="secondary" className="ml-auto">
                             Read only
-                          </span>
+                          </Badge>
                         )}
                     </DropdownMenuRadioItem>
                   ))}
@@ -174,16 +192,20 @@ export function WorkspaceHeader({
               {onExit && (
                 <>
                   <DropdownMenuSeparator />
-                  {onSwitchWorkspace && (
-                    <DropdownMenuItem onClick={onSwitchWorkspace}>
-                      {staff
-                        ? "Explore sample cases"
-                        : "Return to shared inbox"}
+                  <DropdownMenuGroup>
+                    {onSwitchWorkspace && (
+                      <DropdownMenuItem onClick={onSwitchWorkspace}>
+                        {staff ? <FlaskConical /> : <Inbox />}
+                        {staff
+                          ? "Explore sample cases"
+                          : "Return to shared inbox"}
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={onExit}>
+                      <LogOut />
+                      {onSwitchWorkspace ? "Sign out" : "Exit demo"}
                     </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem onClick={onExit}>
-                    {onSwitchWorkspace ? "Sign out" : "Exit demo"}
-                  </DropdownMenuItem>
+                  </DropdownMenuGroup>
                 </>
               )}
             </DropdownMenuContent>

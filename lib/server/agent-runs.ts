@@ -2,7 +2,13 @@ import { randomUUID, createHash } from "node:crypto"
 import type { AgentState, AgentRun } from "../agents/document.ts"
 import type { ReviewResult } from "../agents/brief.ts"
 import type { Packet } from "../intake/model.ts"
-import { database, download, IntakeFailure, type Staff } from "./workspace.ts"
+import {
+  openReviewSQL,
+  database,
+  download,
+  IntakeFailure,
+  type Staff,
+} from "./workspace.ts"
 import { AgentError, infer, type LyzrConfig } from "./lyzr.ts"
 import { readSources, type SourceDocument } from "./sources.ts"
 
@@ -41,8 +47,7 @@ export async function loadRun<T>(
   if (!uuid.test(reviewId)) throw new IntakeFailure("Invalid review reference.")
   const [row] = await (sql ?? database()).query(
     `select r.id,
- not exists(select from tarnfield.decisions where review_id=r.id)
- and not exists(select from tarnfield.reviews newer where newer.submission_id=r.submission_id and newer.revision>r.revision) as current_review,
+ ${openReviewSQL} as current_review,
  a.event,a.detail,a.occurred_at,a.occurred_at > now()-interval '5 minutes' as recent
  from tarnfield.reviews r left join lateral (
    select event,detail,occurred_at from tarnfield.audit_events
@@ -77,8 +82,7 @@ export const reservationSQL = (
   kind: Kind
 ) => `insert into tarnfield.audit_events(review_id,actor_id,event,detail)
  select r.id,$2,'${kind}_agent_started',$3::jsonb from tarnfield.reviews r
- where r.id=$1 and not exists(select from tarnfield.decisions where review_id=r.id)
- and not exists(select from tarnfield.reviews newer where newer.submission_id=r.submission_id and newer.revision>r.revision)
+ where r.id=$1 and ${openReviewSQL}
  and not exists(
  select from tarnfield.audit_events a where a.review_id=r.id and a.detail->>'version'=$4
  and (a.event='${kind}_agent_completed' or

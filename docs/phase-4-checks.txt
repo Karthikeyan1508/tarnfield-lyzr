@@ -1,3 +1,23 @@
+Tarnfield | Expired referral evidence and workspace redesign
+
+2026-12-31 UTC | Synthetic submissions only
+PASS 148 offline tests, TypeScript, ESLint and Next.js production build.
+PASS Disposable database with a controlled clock. Day 90 remained current,
+     day 91 paused resolution. Checked incorrect PDFs, revoked or insufficient
+     permissions, duplicate saves, older reviews and repeat expiry.
+PASS Isolated browser. Filtered expired cases and previewed and saved both
+     replacement PDFs as an assistant. Birchway retained the verified $10.8M
+     value and changed from one claim to two. Cedar retained $10M and zero
+     claims. The assigned senior could review each updated revision.
+PASS Isolated API. Resolved Birchway with a test quote and Cedar with a test
+     decline. Confirmed the original referral and assignment history.
+PASS Light and dark themes, desktop and compact layouts. Verified phone
+     widths of 320 and 390 pixels with no table overflow in Open or Referrals.
+PASS Authenticated shared reads verified eight originals and six saved agent
+     reports. Shared inbox unchanged at two reviews, 32 audit events, zero
+     decisions and zero messages. No shared senior or chief account. No
+     credential changes, schema changes, outbound mail or live agent runs.
+
 Tarnfield | Workspace views and independent referral resolution
 
 2026-12-31 UTC | Synthetic submissions only

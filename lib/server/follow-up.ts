@@ -5,6 +5,9 @@ import { brokerVersion } from "../agents/broker.ts"
 import {
   citations,
   database,
+  openReviewSQL,
+  decisionReviewSQL,
+  latestReviewSQL,
   download,
   IntakeFailure,
   listInbox,
@@ -15,8 +18,7 @@ import {
 import { prepareCorrection, type CurrentReview } from "./correction.ts"
 
 // Recheck the current review after taking the submission lock.
-const openReview = `r.id=$1 and not exists(select from tarnfield.decisions where review_id=r.id)
- and not exists(select from tarnfield.reviews newer where newer.submission_id=r.submission_id and newer.revision>r.revision)`
+const openReview = `r.id=$1 and ${openReviewSQL}`
 const stale =
   "This action is no longer available. Refresh the inbox to check the current review."
 
@@ -63,9 +65,19 @@ export async function approveDraft(raw: unknown, actor: Staff) {
   return (await listInbox(locked[0].id))[0]
 }
 
-const currentSQL = `select r.id,r.submission_id,r.packet,r.revision,r.result,
+// A referral permits precisely one kind of correction after the initial
+// decision. Use the same predicate when reading and again under the lock.
+const todaySQL = "(now() at time zone 'America/New_York')::date"
+const correctableSQL = `r.id=$1 and ${latestReviewSQL} and (
+ d.review_id is null or (
+   d.action='refer' and (r.packet#>>'{lossPeriod,issued}')::date < ${todaySQL}-90
+   and not exists(select from tarnfield.audit_events
+     where review_id=d.review_id and event='referral_resolved')
+ ))`
+const currentSQL = `select r.id,r.submission_id,r.packet,r.revision,r.result,d.review_id as referral_id,
  (select jsonb_object_agg(d.sha256,d.id) from tarnfield.documents d where d.submission_id=r.submission_id) as docs
- from tarnfield.reviews r where ${openReview}`
+ from tarnfield.reviews r left join tarnfield.decisions d on d.review_id=${decisionReviewSQL}
+ where ${correctableSQL}`
 
 // Do not insert even the document row when a competing action wins the lock.
 const revisionSQL = `with revised as (
@@ -74,7 +86,14 @@ const revisionSQL = `with revised as (
  from tarnfield.reviews r
  join tarnfield.staff st on st.id=$2 and st.active and st.role='assistant'
  join tarnfield.guide_versions g on g.version=$7 and g.rules=$8::jsonb
- where ${openReview} and r.submission_id=$9
+ left join tarnfield.decisions d on d.review_id=${decisionReviewSQL}
+ where ${correctableSQL} and r.submission_id=$9
+ and d.review_id is not distinct from $18::uuid
+ and (d.review_id is null or (
+   $11::text='loss' and $4::date=${todaySQL}
+   and ($5::jsonb#>>'{lossPeriod,issued}')::date between ${todaySQL}-90 and ${todaySQL}
+   and $6::jsonb->>'finding'<>'HOLD' and jsonb_array_length($6::jsonb->'issues')=0
+ ))
  returning id,submission_id
 ), added as (
  insert into tarnfield.documents(id,submission_id,kind,filename,object_key,sha256,byte_length)
@@ -111,6 +130,7 @@ function revisionValues(
     })
   const detail = {
     previousReviewId: base.id,
+    referralReviewId: base.referral_id,
     reason,
     filename: attachment.filename,
     documentId: id,
@@ -138,6 +158,7 @@ function revisionValues(
       size,
       JSON.stringify(facts),
       JSON.stringify(detail),
+      base.referral_id,
     ],
   }
 }

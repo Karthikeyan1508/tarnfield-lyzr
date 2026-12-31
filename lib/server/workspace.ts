@@ -62,25 +62,37 @@ export async function authenticate(key: string): Promise<Staff | undefined> {
 }
 export const lockSQL = `select s.id from tarnfield.submissions s
  join tarnfield.reviews r on r.submission_id=s.id where r.id=$1 for update of s`
+// A referral stays on the revision that the human actually reviewed. New
+// loss reports advance the evidence revision without creating a new decision.
+// All callers use r for the review and check the latest revision separately.
+export const decisionReviewSQL = `(select original.id from tarnfield.reviews original
+ join tarnfield.decisions initial on initial.review_id=original.id
+ where original.submission_id=r.submission_id order by original.revision limit 1)`
+
+export const latestReviewSQL = `not exists(select from tarnfield.reviews newer
+ where newer.submission_id=r.submission_id and newer.revision>r.revision)`
+export const openReviewSQL = `${latestReviewSQL} and ${decisionReviewSQL} is null`
+
 // Independently cap open work, unresolved referrals and final outcomes.
 const inboxSQL = `with queue as (
- select s.id,r.id as review_id,
+ select s.id,r.id as review_id,d.review_id as decision_id,
  row_number() over (partition by case when d.review_id is null then 'open'
    when d.action='refer' and resolution.at is null then 'pending' else 'closed' end
    order by coalesce(resolution.at,case when d.action<>'refer' then d.decided_at end) desc,
    d.decided_at,s.received_at,s.number) as position
  from tarnfield.submissions s
- cross join lateral (select id from tarnfield.reviews where submission_id=s.id order by revision desc limit 1) r
- left join tarnfield.decisions d on d.review_id=r.id
+ cross join lateral (select id,submission_id from tarnfield.reviews where submission_id=s.id order by revision desc limit 1) r
+ left join tarnfield.decisions d on d.review_id=${decisionReviewSQL}
  left join lateral (select occurred_at as at from tarnfield.audit_events
-   where review_id=r.id and event='referral_resolved' order by id desc limit 1) resolution on d.action='refer'
+   where review_id=d.review_id and event='referral_resolved' order by id desc limit 1) resolution on d.action='refer'
  where ($1::uuid is null or s.id=$1)
 )
 select s.number,s.received_at,a.name as author,r.id as review_id,r.revision,r.packet,r.result,r.reviewed_on::text,
  case when d.review_id is not null then jsonb_build_object(
+ 'revision',(select revision from tarnfield.reviews where id=d.review_id),
  'actorId',d.actor_id,'events',coalesce((select jsonb_agg(
     e.detail || jsonb_build_object('id',e.id::text,'event',e.event,'at',e.occurred_at,'actorId',e.actor_id) order by e.id)
-    from tarnfield.audit_events e where e.review_id=r.id and e.event in ('referral_assigned','referral_resolved')),'[]'::jsonb),
+    from tarnfield.audit_events e where e.review_id=d.review_id and e.event in ('referral_assigned','referral_resolved')),'[]'::jsonb),
  'actor',reviewer.name,'role',d.actor_role,'action',d.action,'reason',d.reason,'at',d.decided_at) end as decision,
  (select jsonb_object_agg(d.sha256,d.id) from tarnfield.documents d where d.submission_id=s.id) as docs,
  (select coalesce(jsonb_agg(jsonb_build_object('title', 'Earlier '||d.kind, 'filename',d.filename,'source','Superseded evidence','documentId',d.id) order by d.filename),'[]')
@@ -88,6 +100,7 @@ select s.number,s.received_at,a.name as author,r.id as review_id,r.revision,r.pa
   and not exists(select from jsonb_array_elements(r.packet->'attachments') x where x->>'hash'=d.sha256)
   and d.sha256 is distinct from r.packet#>>'{confirmation,evidenceId}') as archived,
  (select jsonb_agg(jsonb_build_object(
+    'issued',v.packet#>>'{lossPeriod,issued}','claimCount',v.packet->'claimCount',
     'revision',v.revision,'at',v.created_at,'actor',coalesce(st.name,a.name),
     'reason',e.detail->>'reason','source',e.detail->>'filename','finding',v.result->>'finding',
     'applicationUSD',v.packet->'applicationUSD','scheduleUSD',v.packet->'scheduleUSD','propertyUSD',v.result->'propertyUSD',
@@ -98,7 +111,7 @@ select s.number,s.received_at,a.name as author,r.id as review_id,r.revision,r.pa
   left join tarnfield.staff st on st.id=e.actor_id where v.submission_id=s.id) as history
  from queue q join tarnfield.submissions s on s.id=q.id join tarnfield.staff a on a.id=s.created_by
  join tarnfield.reviews r on r.id=q.review_id
- left join tarnfield.decisions d on d.review_id=r.id
+ left join tarnfield.decisions d on d.review_id=q.decision_id
  left join tarnfield.staff reviewer on reviewer.id=d.actor_id
  where q.position<=200
  order by d.decided_at desc nulls first,s.received_at,s.number`

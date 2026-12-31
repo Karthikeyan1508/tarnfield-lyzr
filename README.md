@@ -90,14 +90,23 @@ Use synthetic submissions only. This step uses the existing decision and audit t
 2. Open a submission. Check the guide, current revision, source files, any saved agent reports and earlier corrections. The underwriter chooses the outcome. No option is preselected. Unresolved evidence or expired loss history blocks all three actions.
 3. Choose **Quote**, **Decline** or **Refer**. Only Refer is available for a guide exception. The fictional guide allows a standard underwriter to quote through $10M of property value. Above $10M through $50M requires senior or chief authority. Only the chief can quote above $50M. These limits restrict quoting. An authorized underwriter can still decline or refer an otherwise eligible review.
 4. Enter a reason, choose **Review decision**, verify the applicant, revision, limits, action and reason, then confirm. Back allows edits. Cancel exits without a write. Confirmation permanently records the outcome. A quote does not calculate a premium or bind coverage. No action sends an email, assigns work or changes a policy.
-5. Open **Decisions** to find recent outcomes. Review and History show the decision, reason, time, staff name and role. The evidence and existing reports remain readable. A decided review cannot accept a second decision, a new correction or a new broker approval. Refer completes the initial review and moves the case to **Referrals**.
+5. Open **Decisions** to find recent outcomes. Review and History show the decision, reason, time, staff name and role. The evidence and existing reports remain readable. A finalized case cannot accept a second decision, a new correction or a new broker approval. Refer completes the initial review and moves the case to **Referrals**.
 
 ### Assign and resolve referrals
 
 1. Open **Referrals**. The oldest referrals appear first. Search for an applicant, assigned reviewer or “Unassigned”. An unassigned case stays pending until an eligible reviewer is available.
 2. The original referrer, a senior or a chief can select **Assign reviewer** or **Reassign**. Select an active senior or chief other than the original referrer. A reviewer may take another person's referral. Enter the reason, review the name and case, then confirm. The app sends no notification.
 3. The assigned person reviews the evidence and confirms **Quote** or **Decline** with an independent reason. The pilot assumes a completed referral allows a senior or chief to resolve an exception, subject to the same property limits. Above $50M, reassign to a chief for a quote. Confirm these assumptions before operational use.
-4. **Decisions** shows the final outcome and reviewer. **Review** and **History** retain the original referral, each handoff and the resolution. These append-only audit entries reference the original decision through its review. The server locks the submission and rejects stale assignments, duplicate resolutions, superseded reviews, expired loss evidence at resolution and unauthorized actions. Refresh after a conflicting change. The pilot cannot reopen a referred review for new evidence yet.
+4. **Decisions** shows the final outcome and reviewer. **Review** and **History** retain the original referral, each handoff and the resolution. These append-only audit entries reference the original decision through its review. The server locks the submission and rejects stale assignments, duplicate resolutions, superseded reviews, expired loss evidence at resolution and unauthorized actions. Refresh after a conflicting change. Only an expired, unresolved referral accepts an updated loss report.
+
+### Refresh an expired referral
+
+1. In the shared workspace, select **View expired referrals** or open **Referrals** and search for “loss report expired”. The issue date remains valid for 90 days, inclusive, using the Eastern calendar. On day 91, the case stays in Referrals and resolution pauses. The browser rechecks the day every minute and on focus. The server independently enforces the date at save.
+2. As an assistant, open **Refresh loss report**. Choose one synthetic loss history PDF for the same applicant, submission reference and coverage. It must contain at least five continuous years of history with an issue date within 90 days. Add a verification reason and choose **Preview correction**. Compare the dates and claim count with the PDF. A property correction or a broker reply cannot be submitted here.
+3. **Verify and save revision** archives the prior PDF and records the new citations, identity and reason. The original referral, assignment and any verified property confirmation remain in place. The evidence revision changes. No broker message, agent run or new decision is created. The action is unavailable for current evidence and for closed cases.
+4. The assigned reviewer refreshes the inbox and reads the new report before resolving. A stale browser cannot use the old review ID. **History** shows issue dates, claim counts and the revisions associated with the handoff. **Files** includes earlier evidence. The same process applies if another report expires while pending.
+
+Run `node --test tests/referral-refresh.test.mjs` for reproducible expiration tests using a simulated clock, synthetic PDFs and a disposable database. Sample mode uses the fixed training date. The live refresh workflow requires the authenticated shared inbox.
 
 ### How the decision is checked
 
@@ -155,7 +164,7 @@ neon deploy
 ### Pilot assumptions and boundaries
 
 - Dana confirmed five years of loss history issued within 90 days, the three TIV authority bands, referral of guide exceptions and human oversight. Policy start date, broker and supporting sources appear in the workbench. The demo uses Eastern dates, whole dollars, a required broker sender and revenue, an application and a property schedule for property risks. GL stands for general liability. The $2M per-occurrence threshold, industry, state and construction lists are fictional.
-- The single guide is demo-2026-Q4. Use a new version when rules change. Report age is measured at intake and checked again at decision time. The current queue displays the original snapshot. A new review and refreshed evidence are necessary if that snapshot expires.
+- The single guide is demo-2026-Q4. Use a new version when rules change. Report age is measured at intake and checked again at decision time. Pending referrals flag expired reports separately from the saved finding. Updating the loss report adds an evidence revision.
 - Only signed-in assistants can import in shared mode. Access keys are a pilot mechanism. The eight-hour HTTP-only cookie expires in the browser. The underlying staff key remains valid until revoked. The server reads the original files and checks the parsed data. No browser-provided recommendation is trusted.
 - Demo examples and simulated reply verification stay in memory. The live submission, guide, documents, evidence, review and audit events persist. AI document reads require separate configuration. Authorized underwriting staff can record a decision. No outbound emails, policy updates or automatic decisions are included.
 - The database enforces additional checks on decision and message inserts. Operational SQL access is privileged. Use synthetic submissions only. Before production use, add identity management, malware scanning, ongoing stale-review handling, monitoring and retention policies.
@@ -212,13 +221,13 @@ npx skills add shadcn/ui
 npx shadcn@latest init --preset bJfGXETg --template next
 ```
 
-The first command installs the shadcn guidance for coding tools. The files live under `.agents/skills`, with versions in `skills-lock.json`. The second command created the Next.js project named `tarnfield`. The selected preset uses Base UI, Vega, stone neutrals, orange actions and Lucide icons. Check `components.json` for the registry settings.
+The first command installs the shadcn guidance for coding tools. The files live under `.agents/skills`, with versions in `skills-lock.json`. The second command created the Next.js project named `tarnfield`. The original preset uses Base UI, Vega and Lucide icons. Tarnfield customizes the theme with warm neutrals, charcoal and orange. Check `components.json` for the registry settings.
 
 ### 2. Assemble the user interface
 
-The shadcn CLI generated the controls in `components/ui`. They are source files in the project, so you can inspect their behavior. The inbox combines Table, Tabs, InputGroup, Badge and Button. A Sheet opens the case without navigating away. A nested Dialog gathers the verification note through Field and Textarea. The custom status variants live in the shadcn Badge and use semantic colors in `app/globals.css`.
+The shadcn CLI generated the controls in `components/ui`. They are source files in the project, so you can inspect their behavior. The inbox uses vertical Tabs on desktop and a DropdownMenu for narrow screens. Table, InputGroup, Badge and Button provide the queue controls. A Sheet opens the case without navigating away. A nested Dialog gathers the verification note through Field and Textarea. The custom status variants live in the shadcn Badge and use semantic colors in `app/globals.css`.
 
-The root layout loads Inter for text and Geist Mono for identifiers. The font files come from npm and are served with the app. The evidence panel uses equal-width numerals to make dollar amounts easy to compare.
+The dashboard uses DM Sans and JetBrains Mono for identifiers. The sign-in display uses a locally installed Aeonik face when available, with bundled Figtree as the fallback. Visual references include [Lyzr Agent Studio](https://studio.lyzr.ai/) and the [Lyzr landing page](https://www.lyzr.ai/). The font files come from npm and are served with the app. The evidence panel uses equal-width numerals to make dollar amounts easy to compare.
 
 ### 3. Follow the data from source to screen
 
@@ -267,5 +276,5 @@ For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and s
 
 ## Next engineering steps
 
-1. Confirm the senior exception policy with the intended reviewers and support fresh evidence if a pending referral expires.
+1. Confirm the senior exception policy and review the expired referral handoff with the intended reviewers.
 2. Test a hosted server deployment with the intended reviewers, then record the client presentation.

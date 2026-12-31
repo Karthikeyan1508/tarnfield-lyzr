@@ -76,7 +76,7 @@ function FilePicker({
         />
         <div
           className={cn(
-            "flex flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-muted/35 px-4 py-7 text-center",
+            "flex flex-col items-center gap-3 rounded-xl border border-dashed border-input bg-muted/40 px-4 py-8 text-center",
             dragging && "border-primary bg-primary/5"
           )}
           onDragOver={(event) => {
@@ -91,9 +91,13 @@ function FilePicker({
               change([...files, ...event.dataTransfer.files])
           }}
         >
-          <CloudUpload className="size-7 text-primary" strokeWidth={1.6} />
+          <div className="grid size-12 place-items-center rounded-2xl bg-primary/10">
+            <CloudUpload className="size-6 text-primary" strokeWidth={1.7} />
+          </div>
           <div>
-            <p className="font-medium">Drop documents here</p>
+            <p className="text-base font-semibold tracking-tight">
+              Drop documents here
+            </p>
             <p className="mt-1 text-xs text-muted-foreground">
               PDF, XLSX or TXT · 6 files max · 5 MB each · 15 MB total
             </p>
@@ -142,7 +146,9 @@ function FilePicker({
           <div className="flex items-center gap-3">
             <FlaskConical className="size-5 text-muted-foreground" />
             <div>
-              <p className="font-medium">Birchway Office Supply</p>
+              <p className="font-semibold tracking-tight">
+                Birchway Office Supply
+              </p>
               <p className="text-xs text-muted-foreground">
                 4 sample files · Property + GL
               </p>
@@ -364,7 +370,7 @@ export function IntakeDialog({ connected, previous, onCreate }: IntakeProps) {
         value ? setOpen(true) : busy && packet ? undefined : close()
       }
     >
-      <DialogTrigger render={<Button />}>
+      <DialogTrigger render={<Button variant="brand" />}>
         <Plus data-icon="inline-start" />
         New submission
       </DialogTrigger>

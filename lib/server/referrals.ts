@@ -2,6 +2,8 @@ import { z } from "zod"
 import { guide } from "../../reference/appetite.ts"
 import {
   database,
+  decisionReviewSQL,
+  latestReviewSQL,
   IntakeFailure,
   listInbox,
   lockSQL,
@@ -42,18 +44,19 @@ export async function referralReviewers() {
 const append = `with people as (
  select id,name,role from tarnfield.staff where active and id in ($2::uuid,$6::uuid) for share
 ), pending as (
- select r.id,r.packet,r.result,d.actor_id,prior.detail->>'assigneeId' as assigned
+ select d.review_id as id,r.id as evidence_id,r.revision,r.packet,r.result,d.actor_id,prior.detail->>'assigneeId' as assigned
  from tarnfield.reviews r
- join tarnfield.decisions d on d.review_id=r.id and d.action='refer'
+ join tarnfield.decisions d on d.review_id=${decisionReviewSQL} and d.action='refer'
  left join lateral (select id,detail from tarnfield.audit_events
-    where review_id=r.id and event='referral_assigned' order by id desc limit 1) prior on true
+    where review_id=d.review_id and event='referral_assigned' order by id desc limit 1) prior on true
  where r.id=$1 and prior.id::text is not distinct from $4::text
- and not exists(select from tarnfield.reviews n where n.submission_id=r.submission_id and n.revision>r.revision)
- and not exists(select from tarnfield.audit_events where review_id=r.id and event='referral_resolved')
+ and ${latestReviewSQL}
+ and not exists(select from tarnfield.audit_events where review_id=d.review_id and event='referral_resolved')
 )
 insert into tarnfield.audit_events(review_id,actor_id,event,detail)
 select p.id,a.id,case when target.id is null then 'referral_resolved' else 'referral_assigned' end,
- jsonb_build_object('actor',a.name,'role',a.role,'reason',$5::text,'assignmentId',$4::text)
+ jsonb_build_object('actor',a.name,'role',a.role,'reason',$5::text,'assignmentId',$4::text,
+   'evidenceReviewId',p.evidence_id,'revision',p.revision)
  || case when target.id is null then jsonb_build_object('action',$7::text)
     else jsonb_build_object('assigneeId',target.id,'assignee',target.name,'assigneeRole',target.role) end
 from pending p

@@ -26,8 +26,9 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1200.0",
     "@base-ui/react": "^1.10.0",
-    "@fontsource-variable/geist-mono": "^6.0.2",
-    "@fontsource-variable/inter": "^6.0.2",
+    "@fontsource-variable/dm-sans": "^6.0.2",
+    "@fontsource-variable/figtree": "^6.0.1",
+    "@fontsource-variable/jetbrains-mono": "^6.0.2",
     "@neon/config": "^1.20.2",
     "@neon/env": "^2.2.3",
     "@neondatabase/serverless": "^1.2.2",

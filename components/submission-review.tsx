@@ -4,6 +4,10 @@ import { useState } from "react"
 import {
   CircleAlert,
   ClipboardCheck,
+  ClipboardList,
+  Files,
+  History,
+  ScanText,
   ExternalLink,
   Download,
   FileSpreadsheet,
@@ -16,7 +20,12 @@ import {
   DecisionSummary,
 } from "@/components/underwriting-decision"
 import type { StaffSession } from "@/lib/workspace-client"
-import { isUnderwriter, outcome, type Decision } from "@/lib/decisions"
+import {
+  isUnderwriter,
+  outcome,
+  roleTitles,
+  type Decision,
+} from "@/lib/decisions"
 import { ReviewAgents } from "@/components/review-agents"
 import { CaseStatus } from "@/components/case-labels"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -64,6 +73,7 @@ type ReviewProps = {
   file: Submission
   onVerify: (entry: Verification) => void
   operator: StaffSession
+  expired: boolean
   decision?: Decision | null
   onDecided: (decision: Decision) => void
 } & Pick<FollowUpProps, "role" | "onSaved">
@@ -82,7 +92,7 @@ function downloadSource(file: File) {
 function Documents({ files }: { files: CaseDocument[] }) {
   const [error, setError] = useState("")
   return (
-    <ul className="divide-y">
+    <ul className="mt-3 min-w-0 divide-y">
       {error && (
         <li role="alert" className="text-destructive">
           {error}
@@ -99,12 +109,14 @@ function Documents({ files }: { files: CaseDocument[] }) {
         return (
           <li
             key={("documentId" in doc && doc.documentId) || filename}
-            className="flex items-center gap-3 py-3"
+            className="flex min-w-0 items-center gap-3 py-4 sm:gap-4"
           >
-            <Icon className="size-5 text-muted-foreground" />
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
+              <Icon className="size-4 text-muted-foreground" />
+            </span>
             <div className="min-w-0 flex-1">
-              <p className="font-medium">{title}</p>
-              <p className="truncate text-xs text-muted-foreground">
+              <p className="text-base font-medium wrap-anywhere">{title}</p>
+              <p className="mt-1 text-[0.8125rem] leading-relaxed wrap-anywhere text-muted-foreground">
                 {filename}
                 {"source" in doc ? " · " + doc.source : ""}
               </p>
@@ -224,82 +236,162 @@ function VerifyReply({
   )
 }
 
-function Facts({ file }: { file: Submission }) {
-  const facts = [
-    ["Coverage", file.coverage],
-    ["Effective date", file.effectiveDate || "Unknown"],
-    [
-      "Annual revenue",
-      file.revenueUSD === null ? "Unknown" : usd(file.revenueUSD),
-    ],
-    ...(file.coverage !== "Property"
-      ? [
-          [
-            "GL per occurrence",
-            file.glUSD === null ? "Unknown" : usd(file.glUSD),
-          ],
-        ]
-      : []),
-    [
-      "Reported claims",
-      file.claimCount ?? "Report missing",
-      "Loss history · p. 1",
-    ],
-    ...(file.lossPeriod
-      ? [
-          [
-            "Loss period",
-            file.lossPeriod.from + " – " + file.lossPeriod.through,
-            "Loss history · p. 1",
-          ],
-          [
-            "Report issued",
-            file.lossPeriod.issued || "Unknown",
-            "Loss history · p. 1",
-          ],
-        ]
-      : []),
-    ...(file.result.authority
-      ? [
-          [
-            "Minimum quote authority",
-            {
-              cuo: "Chief Underwriting Officer",
-              senior: "Senior underwriter",
-              underwriter: "Underwriter",
-            }[file.result.authority],
-            "Subject to guide checks",
-          ],
-        ]
-      : []),
-    ...(file.result.propertyUSD !== null
-      ? [
-          [
-            "Property value",
-            usd(file.result.propertyUSD),
-            file.verified
-              ? "Confirmed broker reply"
-              : file.imported?.remote && file.confirmation
-                ? "Broker confirmation · " + file.confirmation.locator
-                : "Schedule · " + file.scheduleSource,
-          ],
-        ]
-      : []),
-  ]
+const reportDate = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+})
+
+function readableDate(date?: string) {
+  if (!date) return "Unknown"
+  const parsed = new Date(date + "T00:00:00Z")
+  return Number.isFinite(parsed.getTime()) ? reportDate.format(parsed) : date
+}
+
+function Broker({ file }: { file: Submission }) {
+  const sender = file.sender.trim()
+  const match = sender.match(/^([^<>]*)<([^<>]+)>$/)
+  const email =
+    match?.[2].trim() ?? (/^[^<>\s]+@[^<>\s]+$/.test(sender) ? sender : "")
+  const name = match?.[1].trim() ?? (email ? "" : sender)
   return (
-    <dl className="grid grid-cols-2 gap-x-4 gap-y-4 tabular-nums">
-      {facts.map(([term, value, source]) => (
-        <div key={term}>
-          <dt className="text-xs text-muted-foreground">{term}</dt>
-          <dd className="mt-1 font-medium">
-            {value}
-            <span className="block text-xs font-normal text-muted-foreground">
-              {source ?? "Application · p. 1"}
-            </span>
-          </dd>
+    <div className="flex min-w-0 items-start gap-3 md:border-l md:pl-6">
+      <Mail
+        aria-hidden
+        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+      />
+      <div className="min-w-0 wrap-anywhere">
+        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+          Broker
+        </p>
+        {name && <p className="mt-1.5 text-base font-medium">{name}</p>}
+        {email && (
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            {email}
+          </p>
+        )}
+        {!file.imported && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Summit Insurance Brokers
+          </p>
+        )}
+        {!email && !name && <p className="mt-1">Broker unknown</p>}
+      </div>
+    </div>
+  )
+}
+
+function Fact({
+  label,
+  value,
+  source,
+}: {
+  label: string
+  value: string | number
+  source?: string
+}) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5 wrap-anywhere">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-base font-semibold tracking-tight tabular-nums">
+        {value}
+      </dd>
+      {source && (
+        <dd className="text-xs leading-relaxed text-muted-foreground">
+          {source}
+        </dd>
+      )}
+    </div>
+  )
+}
+
+function Facts({ file }: { file: Submission }) {
+  const { result, lossPeriod } = file
+  const propertySource = file.verified
+    ? "Confirmed broker reply"
+    : file.imported?.remote && file.confirmation
+      ? "Broker confirmation · " + file.confirmation.locator
+      : "Schedule · " + file.scheduleSource
+  return (
+    <>
+      <section>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-heading text-lg font-semibold tracking-tight">
+            Coverage
+          </h3>
+          <span className="text-xs text-muted-foreground">
+            Application · p. 1
+          </span>
         </div>
-      ))}
-    </dl>
+        <dl className="mt-5 grid grid-cols-1 gap-x-6 gap-y-6 min-[400px]:grid-cols-2 sm:grid-cols-3">
+          <Fact label="Requested lines" value={file.coverage} />
+          <Fact
+            label="Effective date"
+            value={file.effectiveDate || "Unknown"}
+          />
+          <Fact
+            label="Annual revenue"
+            value={file.revenueUSD === null ? "Unknown" : usd(file.revenueUSD)}
+          />
+          {result.propertyUSD !== null && (
+            <Fact
+              label="Property value"
+              value={usd(result.propertyUSD)}
+              source={propertySource}
+            />
+          )}
+          {file.coverage !== "Property" && (
+            <Fact
+              label="GL per occurrence"
+              value={file.glUSD === null ? "Unknown" : usd(file.glUSD)}
+            />
+          )}
+          {result.authority && isUnderwriter(result.authority) && (
+            <Fact
+              label="Minimum quote authority"
+              value={roleTitles[result.authority]}
+              source="Subject to guide checks"
+            />
+          )}
+        </dl>
+      </section>
+      <Separator />
+      <section>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-heading text-lg font-semibold tracking-tight">
+            Loss history
+          </h3>
+          {lossPeriod && (
+            <span className="text-xs text-muted-foreground">
+              Loss history · p. 1
+            </span>
+          )}
+        </div>
+        <dl className="mt-5 grid grid-cols-1 gap-x-6 gap-y-5 min-[420px]:grid-cols-2 sm:grid-cols-[1fr_1.8fr_1fr]">
+          <Fact
+            label="Reported claims"
+            value={file.claimCount ?? "Report missing"}
+          />
+          {lossPeriod && (
+            <>
+              <Fact
+                label="Loss period"
+                value={
+                  readableDate(lossPeriod.from) +
+                  " – " +
+                  readableDate(lossPeriod.through)
+                }
+              />
+              <Fact
+                label="Report issued"
+                value={readableDate(lossPeriod.issued)}
+              />
+            </>
+          )}
+        </dl>
+      </section>
+    </>
   )
 }
 
@@ -332,35 +424,50 @@ function Review({
                 ? "A guide exception requires a human referral. No referral has been made."
                 : "All required evidence is present. The requested limits are within the demo guide."
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-8">
       {!decision && (
-        <Alert role="status">
+        <Alert
+          role="status"
+          variant={file.held || result.requiresReferral ? "attention" : "ready"}
+        >
           {file.held ? <CircleAlert /> : <ClipboardCheck />}
           <AlertTitle>{file.action}</AlertTitle>
           <AlertDescription>{summary}</AlertDescription>
         </Alert>
       )}
       {conflict && (
-        <div className="flex flex-col gap-2">
-          <h3 className="font-semibold">Original property values</h3>
-          <dl className="divide-y rounded-lg border px-3 tabular-nums">
-            <div className="flex flex-wrap justify-between gap-1 py-3">
-              <dt>Application · p. 1</dt>
-              <dd className="font-medium">{usd(applicationUSD)}</dd>
+        <section>
+          <h3 className="font-heading text-lg font-semibold tracking-tight">
+            Original property values
+          </h3>
+          <dl className="mt-4 grid divide-y rounded-xl bg-muted/60 px-5 py-1 tabular-nums min-[480px]:grid-cols-2 min-[480px]:divide-x min-[480px]:divide-y-0 min-[480px]:px-0 min-[480px]:py-5">
+            <div className="flex min-w-0 flex-col gap-2 py-4 min-[480px]:px-6 min-[480px]:py-0">
+              <dt className="text-sm text-muted-foreground">
+                Application · p. 1
+              </dt>
+              <dd className="text-2xl font-semibold tracking-tight wrap-anywhere">
+                {usd(applicationUSD)}
+              </dd>
             </div>
-            <div className="flex flex-wrap justify-between gap-1 py-3">
-              <dt>Schedule · {file.scheduleSource}</dt>
-              <dd className="font-medium">{usd(scheduleUSD)}</dd>
+            <div className="flex min-w-0 flex-col gap-2 py-4 min-[480px]:px-6 min-[480px]:py-0">
+              <dt className="text-sm wrap-anywhere text-muted-foreground">
+                Schedule · {file.scheduleSource}
+              </dt>
+              <dd className="text-2xl font-semibold tracking-tight wrap-anywhere">
+                {usd(scheduleUSD)}
+              </dd>
             </div>
           </dl>
-        </div>
+        </section>
       )}
       {file.imported &&
         !conflict &&
         file.held &&
         (applicationUSD !== null || scheduleUSD !== null) && (
           <div>
-            <h3 className="font-semibold">Property evidence</h3>
+            <h3 className="font-heading text-lg font-semibold tracking-tight">
+              Property evidence
+            </h3>
             <p>
               Application ·{" "}
               {applicationUSD === null ? "Missing" : usd(applicationUSD)}
@@ -373,11 +480,13 @@ function Review({
       <Facts file={file} />
       <Separator />
       <section className="flex flex-col gap-3">
-        <h3 className="font-semibold">Appetite checks</h3>
+        <h3 className="font-heading text-lg font-semibold tracking-tight">
+          Appetite checks
+        </h3>
         {result.ruleIds.map((id) => (
-          <div key={id} className="flex items-start gap-3">
+          <div key={id} className="flex items-start gap-4 py-1">
             <Badge variant="outline">{id}</Badge>
-            <span className="leading-relaxed text-muted-foreground">
+            <span className="text-[0.9375rem] leading-relaxed text-muted-foreground">
               {guide.rules[id]}
             </span>
           </div>
@@ -395,6 +504,7 @@ export function SubmissionReview({
   onDecided,
   operator,
   decision,
+  expired,
 }: ReviewProps) {
   const remote = file.imported?.remote
   const confirmation = file.imported ? file.confirmation : undefined
@@ -409,176 +519,232 @@ export function SubmissionReview({
       documentId: remote.docs[confirmation.evidenceId],
     })
   return (
-    <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
-      <SheetHeader className="gap-2 p-5 pr-14 sm:p-6 sm:pr-14">
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="font-mono text-xs text-muted-foreground">
+    <SheetContent className="gap-0 overflow-hidden data-[side=right]:h-dvh data-[side=right]:w-full data-[side=right]:sm:max-w-[52rem]">
+      <SheetHeader className="shrink-0 px-5 py-4 pr-16 sm:px-9 sm:py-5 sm:pr-20">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="font-mono text-sm font-medium tracking-tight">
             {file.id}
           </span>
-          <CaseStatus held={file.held} decision={decision} />
+          <CaseStatus held={file.held} decision={decision} expired={expired} />
           {remote && (
             <Badge variant="outline">Revision {remote.revision}</Badge>
           )}
         </div>
-        <SheetTitle className="wrap-anywhere">{file.name}</SheetTitle>
-        <SheetDescription>
-          {file.industry || "Operations unknown"} ·{" "}
-          {file.imported
-            ? file.sender || "Broker unknown"
-            : "Summit Insurance Brokers"}
-        </SheetDescription>
       </SheetHeader>
-      <Tabs defaultValue="review" className="min-h-0 flex-1 gap-0">
-        <TabsList variant="line" className="mx-4 shrink-0">
-          <TabsTrigger value="review">Review</TabsTrigger>
-          {file.imported?.remote && (
-            <TabsTrigger value="agent">Agent</TabsTrigger>
-          )}
-          <TabsTrigger value="files">Files ({files.length})</TabsTrigger>
-          <TabsTrigger value="history">History</TabsTrigger>
-        </TabsList>
-        <Separator />
-        <TabsContent value="review" className="overflow-y-auto p-5 sm:p-6">
-          {decision && (
-            <div className="mb-4">
-              <DecisionSummary decision={decision} />
-            </div>
-          )}
-          {remote && remote.revision > 1 && (
-            <Alert className="mb-4">
-              <ClipboardCheck />
-              <AlertTitle>
-                Evidence rechecked · Revision {remote.revision}
-              </AlertTitle>
-              <AlertDescription>
-                {remote.history[0]?.source} · {remote.history[0]?.reason}
-              </AlertDescription>
-            </Alert>
-          )}
-          <Review file={file} decision={decision} />
-        </TabsContent>
-        {file.imported?.remote && (
-          <TabsContent value="agent" className="overflow-y-auto p-5 sm:p-6">
-            <ReviewAgents
-              remote={file.imported.remote}
-              role={role}
-              onSaved={onSaved}
-            />
-          </TabsContent>
-        )}
-        <TabsContent value="files" className="overflow-y-auto p-5 sm:p-6">
-          <h3 className="font-semibold">Source documents</h3>
-          <Documents files={files} />
-          {!!remote?.archived.length && (
-            <section className="mt-5">
-              <h3 className="font-semibold">Earlier documents</h3>
-              <Documents files={remote.archived} />
-            </section>
-          )}
-        </TabsContent>
-        <TabsContent value="history" className="overflow-y-auto p-5 sm:p-6">
-          <ol className="flex flex-col gap-5 leading-relaxed">
-            {remote?.history.length ? (
-              <>
-                <li>
-                  Broker reference · {file.imported?.reference || "Missing"}
-                </li>
-                <ReviewHistory history={remote.history} />
-              </>
-            ) : file.imported ? (
-              <li>
-                <h3 className="font-semibold">
-                  Imported by {file.imported.remote?.author ?? assistant.name}
-                </h3>
-                <p className="text-muted-foreground">
-                  {new Date(file.imported.receivedAt).toLocaleString()} ·{" "}
-                  {file.files.length} files{" "}
-                  {file.imported.reference && "· " + file.imported.reference}
-                </p>
-                <p>Checked using the demo document templates.</p>
-              </li>
-            ) : (
-              <li>
-                <h3 className="font-semibold">Received from Jordan Lee</h3>
-                <p className="text-muted-foreground">
-                  {file.files.length} files including the broker email · Summit
-                  Insurance Brokers
-                </p>
-              </li>
+      <div className="min-h-0 flex-1 scroll-pt-12 overflow-y-auto overscroll-contain">
+        <div className="grid min-w-0 items-start gap-5 px-5 pt-3 pb-7 sm:gap-8 sm:px-9 sm:pt-5 sm:pb-9 md:grid-cols-[minmax(0,1fr)_minmax(14rem,32%)]">
+          <div className="flex min-w-0 flex-col gap-3.5">
+            <SheetTitle>{file.name}</SheetTitle>
+            <SheetDescription>
+              {file.industry || "Operations unknown"}
+            </SheetDescription>
+          </div>
+          <Broker file={file} />
+        </div>
+        <Tabs defaultValue="review" className="gap-0">
+          <div className="sticky top-0 z-10 border-b bg-popover px-2 sm:px-7">
+            <TabsList
+              variant="line"
+              className="w-full justify-start gap-0 overflow-x-auto sm:gap-4"
+            >
+              <TabsTrigger className="sm:flex-none" value="review">
+                <ClipboardList className="hidden sm:inline" />
+                Review
+              </TabsTrigger>
+              {file.imported?.remote && (
+                <TabsTrigger className="sm:flex-none" value="agent">
+                  <ScanText className="hidden sm:inline" />
+                  Agent
+                </TabsTrigger>
+              )}
+              <TabsTrigger className="sm:flex-none" value="files">
+                <Files className="hidden sm:inline" />
+                Files ({files.length})
+              </TabsTrigger>
+              <TabsTrigger className="sm:flex-none" value="history">
+                <History className="hidden sm:inline" />
+                History
+              </TabsTrigger>
+            </TabsList>
+          </div>
+          <TabsContent
+            value="review"
+            className="min-w-0 px-5 py-6 sm:px-9 sm:py-8"
+          >
+            {expired && (
+              <Alert variant="attention" className="mb-6">
+                <CircleAlert />
+                <AlertTitle>Resolution paused</AlertTitle>
+                <AlertDescription>
+                  The report issued {readableDate(file.lossPeriod?.issued)} is
+                  over 90 days old. An assistant must verify a new loss history
+                  PDF before this referral can be resolved. The assignment stays
+                  in place.
+                </AlertDescription>
+              </Alert>
             )}
-            {file.verified && (
-              <li>
-                <h3 className="font-semibold">
-                  Broker evidence verified by {assistant.name}
-                </h3>
-                <p className="text-muted-foreground">
-                  {new Date(file.verified.verifiedAt).toLocaleString()} ·
-                  reply.txt
-                </p>
-                <p className="mt-2 break-words whitespace-pre-wrap">
-                  {file.verified.reason}
-                </p>
-              </li>
-            )}
-            <li>
-              <h3 className="font-semibold">
-                Guide {file.result.guideVersion} ·{" "}
-                {file.result.ruleIds.join(", ")}
-              </h3>
-              <p className="text-muted-foreground">
-                {decision
-                  ? "Guide result · " + file.result.finding.replaceAll("_", " ")
-                  : file.action}
-              </p>
-            </li>
-            {decision ? (
-              <li>
+            {decision && (
+              <div className="mb-8 flex flex-col gap-8">
                 <DecisionSummary decision={decision} />
-              </li>
-            ) : (
+                <Separator />
+              </div>
+            )}
+            {remote && remote.revision > 1 && (
+              <Alert className="mb-6">
+                <ClipboardCheck />
+                <AlertTitle>
+                  Evidence rechecked · Revision {remote.revision}
+                </AlertTitle>
+                <AlertDescription>
+                  {remote.history[0]?.source} · {remote.history[0]?.reason}
+                </AlertDescription>
+              </Alert>
+            )}
+            <Review file={file} decision={decision} />
+          </TabsContent>
+          {file.imported?.remote && (
+            <TabsContent
+              value="agent"
+              className="min-w-0 px-5 py-6 sm:px-9 sm:py-8"
+            >
+              <ReviewAgents
+                remote={file.imported.remote}
+                role={role}
+                onSaved={onSaved}
+              />
+            </TabsContent>
+          )}
+          <TabsContent
+            value="files"
+            className="min-w-0 px-5 py-6 sm:px-9 sm:py-8"
+          >
+            <h3 className="font-heading text-lg font-semibold tracking-tight">
+              Source documents
+            </h3>
+            <Documents files={files} />
+            {!!remote?.archived.length && (
+              <section className="mt-9">
+                <h3 className="font-heading text-lg font-semibold tracking-tight">
+                  Earlier documents
+                </h3>
+                <Documents files={remote.archived} />
+              </section>
+            )}
+          </TabsContent>
+          <TabsContent
+            value="history"
+            className="min-w-0 px-5 py-6 sm:px-9 sm:py-8"
+          >
+            <ol className="flex flex-col divide-y leading-relaxed wrap-anywhere [&>li]:py-7 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
+              {remote?.history.length ? (
+                <>
+                  <li>
+                    Broker reference · {file.imported?.reference || "Missing"}
+                  </li>
+                  <ReviewHistory history={remote.history} />
+                </>
+              ) : file.imported ? (
+                <li>
+                  <h3 className="font-heading text-lg font-semibold tracking-tight">
+                    Imported by {file.imported.remote?.author ?? assistant.name}
+                  </h3>
+                  <p className="text-muted-foreground">
+                    {new Date(file.imported.receivedAt).toLocaleString()} ·{" "}
+                    {file.files.length} files{" "}
+                    {file.imported.reference && "· " + file.imported.reference}
+                  </p>
+                  <p>Checked using the demo document templates.</p>
+                </li>
+              ) : (
+                <li>
+                  <h3 className="font-heading text-lg font-semibold tracking-tight">
+                    Received from Jordan Lee
+                  </h3>
+                  <p className="text-muted-foreground">
+                    {file.files.length} files including the broker email ·
+                    Summit Insurance Brokers
+                  </p>
+                </li>
+              )}
+              {file.verified && (
+                <li>
+                  <h3 className="font-heading text-lg font-semibold tracking-tight">
+                    Broker evidence verified by {assistant.name}
+                  </h3>
+                  <p className="text-muted-foreground">
+                    {new Date(file.verified.verifiedAt).toLocaleString()} ·
+                    reply.txt
+                  </p>
+                  <p className="mt-2 break-words whitespace-pre-wrap">
+                    {file.verified.reason}
+                  </p>
+                </li>
+              )}
               <li>
-                <h3 className="font-semibold">
-                  No underwriting decision recorded
+                <h3 className="font-heading text-lg font-semibold tracking-tight">
+                  Guide {file.result.guideVersion} ·{" "}
+                  {file.result.ruleIds.join(", ")}
                 </h3>
                 <p className="text-muted-foreground">
-                  {file.imported?.remote
-                    ? "The original documents and review are saved in the shared inbox."
-                    : "This demo history lasts until you refresh the page."}
+                  {decision
+                    ? "Guide result · " +
+                      file.result.finding.replaceAll("_", " ")
+                    : file.action}
                 </p>
               </li>
-            )}
-          </ol>
-        </TabsContent>
-      </Tabs>
-      <SheetFooter className="shrink-0 border-t p-5 sm:p-6">
-        {decision && outcome(decision)?.action !== "refer" ? (
-          <p className="text-sm text-muted-foreground" role="status">
-            Decision recorded · Read-only review
-          </p>
-        ) : isUnderwriter(role) ? (
-          <DecisionControls
-            file={file}
-            operator={operator}
-            decision={decision}
-            onDecided={onDecided}
-          />
-        ) : decision ? (
-          <p className="text-sm text-muted-foreground">
-            Awaiting independent underwriting review.
-          </p>
-        ) : role === "assistant" && file.held && file.reply ? (
-          <VerifyReply file={file} onVerify={onVerify} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {file.held
-              ? "On hold for an assistant to check the evidence."
-              : "Awaiting a human underwriter’s decision."}
-          </p>
-        )}
-        {remote && !remote.decision && (
+              {decision ? (
+                <li>
+                  <DecisionSummary decision={decision} />
+                </li>
+              ) : (
+                <li>
+                  <h3 className="font-heading text-lg font-semibold tracking-tight">
+                    No underwriting decision recorded
+                  </h3>
+                  <p className="text-muted-foreground">
+                    {file.imported?.remote
+                      ? "The original documents and review are saved in the shared inbox."
+                      : "This demo history lasts until you refresh the page."}
+                  </p>
+                </li>
+              )}
+            </ol>
+          </TabsContent>
+        </Tabs>
+      </div>
+      <SheetFooter className="max-h-[40dvh] shrink-0 gap-3 overflow-y-auto border-t bg-muted/30 px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 sm:px-9 sm:py-5">
+        <div className="flex min-w-0 flex-col gap-3 text-pretty sm:flex-1">
+          {decision && outcome(decision)?.action !== "refer" ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              Decision recorded · Read-only review
+            </p>
+          ) : isUnderwriter(role) ? (
+            <DecisionControls
+              file={file}
+              operator={operator}
+              decision={decision}
+              onDecided={onDecided}
+            />
+          ) : decision ? (
+            <p className="text-sm text-muted-foreground">
+              {expired
+                ? "A current loss report is required."
+                : "Awaiting independent underwriting review."}
+            </p>
+          ) : role === "assistant" && file.held && file.reply ? (
+            <VerifyReply file={file} onVerify={onVerify} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {file.held
+                ? "On hold for an assistant to check the evidence."
+                : "Awaiting a human underwriter’s decision."}
+            </p>
+          )}
+        </div>
+        {remote && (!remote.decision || expired) && (
           <CorrectEvidence remote={remote} role={role} onSaved={onSaved} />
         )}
-        <SheetClose render={<Button variant="outline" />}>
+        <SheetClose render={<Button variant="ghost" />}>
           Back to inbox
         </SheetClose>
       </SheetFooter>

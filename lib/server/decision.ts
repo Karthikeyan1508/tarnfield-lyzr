@@ -1,6 +1,12 @@
 import { z } from "zod"
 import { isUnderwriter, type Decision } from "../decisions.ts"
-import { database, lockSQL, IntakeFailure, type Staff } from "./workspace.ts"
+import {
+  database,
+  openReviewSQL,
+  lockSQL,
+  IntakeFailure,
+  type Staff,
+} from "./workspace.ts"
 
 const request = z.strictObject({
   reviewId: z.uuid(),
@@ -24,11 +30,8 @@ const insert = `with reviewer as (
 insert into tarnfield.decisions(review_id,actor_id,actor_role,action,reason)
  select r.id,reviewer.id,reviewer.role,$4,$5
  from tarnfield.reviews r cross join reviewer
- where r.id=$1 and not exists (
-    select from tarnfield.reviews newer
-    where newer.submission_id=r.submission_id and newer.revision>r.revision
- ) and not exists(select from tarnfield.decisions where review_id=r.id)
- returning action,reason,actor_role as role,decided_at as at,(select name from reviewer) as actor`
+ where r.id=$1 and ${openReviewSQL}
+ returning (select revision from tarnfield.reviews where id=$1) as revision,action,reason,actor_role as role,decided_at as at,(select name from reviewer) as actor`
 
 const unavailable =
   "This review or your access has changed. Refresh the inbox before continuing."
@@ -70,6 +73,7 @@ export async function recordDecision(
     if (!saved.length) throw new IntakeFailure(unavailable)
     const row = saved[0]
     return {
+      revision: row.revision,
       actorId: staff.id,
       events: [],
       action: row.action,

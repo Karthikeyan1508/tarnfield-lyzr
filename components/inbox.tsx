@@ -2,28 +2,35 @@
 
 import { useEffect, useRef, useState } from "react"
 import {
+  CircleAlert,
+  Inbox as InboxIcon,
+  CircleCheckBig,
+  Forward,
+  FileCheck2,
+  ChevronDown,
   ArrowDown,
   ArrowRight,
   ArrowUp,
   ChevronRight,
-  FlaskConical,
   Search,
   SearchX,
   X,
 } from "lucide-react"
 import {
   decisionLabels,
+  expiredReferral,
   outcome,
   reviewerName,
   type Decision,
 } from "@/lib/decisions"
+import { easternDay } from "@/reference/appetite"
+import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert"
 import { views, viewStaff, type View } from "@/lib/workspace-views"
 import type { StaffSession } from "@/lib/workspace-client"
 import { IntakeDialog } from "@/components/intake-dialog"
 import type { Imported } from "@/lib/intake/model"
 import { CaseStatus, IndustryMark } from "@/components/case-labels"
 import { SubmissionReview } from "@/components/submission-review"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
   Empty,
@@ -39,6 +46,14 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { Brand } from "@/components/brand"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from "@/components/ui/dropdown-menu"
 import { Kbd } from "@/components/ui/kbd"
 import { Sheet } from "@/components/ui/sheet"
 import {
@@ -89,7 +104,7 @@ function SearchBox({
     return () => window.removeEventListener("keydown", focusSearch)
   }, [])
   return (
-    <InputGroup className="md:w-64">
+    <InputGroup className="order-2 sm:order-first sm:w-72 sm:shrink-0">
       <InputGroupInput
         ref={input}
         value={query}
@@ -123,7 +138,7 @@ function SearchBox({
   )
 }
 
-type Case = Submission & { decision?: Decision | null }
+type Case = Submission & { decision?: Decision | null; expired: boolean }
 type QueueProps = {
   rows: Case[]
   oldest: boolean
@@ -137,18 +152,22 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
   const Arrow = oldest ? ArrowDown : ArrowUp
   return (
     <Table aria-label="Insurance submissions">
-      <TableHeader className="bg-muted/60">
+      <TableHeader className="bg-muted">
         <TableRow>
           <TableHead className="pl-4 sm:pl-6">Applicant</TableHead>
-          <TableHead className="hidden lg:table-cell">
-            Broker · Policy start
-          </TableHead>
-          <TableHead className="hidden sm:table-cell">Status</TableHead>
+          <TableHead className="hidden xl:table-cell">Coverage</TableHead>
           <TableHead className="hidden md:table-cell">
-            {pending ? "Assigned to" : decided ? "Reviewer" : "Next step"}
+            Broker & start date
+          </TableHead>
+          <TableHead className="hidden sm:table-cell">
+            {pending
+              ? "Status & assignee"
+              : decided
+                ? "Outcome & reviewer"
+                : "Status & next step"}
           </TableHead>
           <TableHead
-            className="w-20"
+            className="w-20 pr-1 min-[420px]:w-36 sm:pr-5"
             aria-sort={
               pending
                 ? "ascending"
@@ -168,104 +187,115 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
             ) : (
               <Button
                 variant="ghost"
-                size="sm"
+                size="xs"
                 className="-ml-2"
                 onClick={reverse}
                 title={oldest ? "Show newest first" : "Show oldest first"}
               >
-                {rows.some((row) => row.imported?.remote) ? "Received" : "Age"}{" "}
+                {rows.some((row) => row.imported?.remote) ? "Received" : "Age"}
                 <Arrow data-icon="inline-end" />
               </Button>
             )}
           </TableHead>
-          <TableHead className="w-12 pr-4 sm:pr-6">
-            <span className="sr-only">Review</span>
-          </TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((file) => (
-          <TableRow
-            key={file.id}
-            className="cursor-pointer focus-within:bg-muted/60"
-            onClick={() => open(file.id)}
-          >
-            <TableCell className="py-4 pl-4 whitespace-normal sm:py-5 sm:pl-6">
-              <div className="flex items-center gap-3">
-                <span className="hidden min-[396px]:block">
-                  <IndustryMark industry={file.industry} />
-                </span>
-                <div className="flex min-w-0 flex-col items-start gap-1">
-                  <span className="font-semibold tracking-tight wrap-anywhere">
-                    {file.name}
+        {rows.map((file) => {
+          const docs =
+            file.files.length +
+            (file.imported && file.confirmation ? 1 : 0) +
+            (file.verified ? file.replyFiles.length : 0)
+          const broker = file.sender.split("<")[0].trim() || "Unknown broker"
+          const status = (
+            <CaseStatus
+              held={file.held}
+              decision={file.decision}
+              expired={file.expired}
+            />
+          )
+          const action = reviewerName(file.decision) ?? file.action
+          const received =
+            file.decision || file.imported?.remote
+              ? new Date(
+                  outcome(file.decision)?.at ?? file.imported?.receivedAt ?? ""
+                ).toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                })
+              : file.imported
+                ? "New"
+                : file.ageHours + "h"
+          return (
+            <TableRow
+              key={file.id}
+              className="group/row cursor-pointer focus-within:bg-muted/60"
+              onClick={() => open(file.id)}
+            >
+              <TableCell className="py-4 pl-4 whitespace-normal sm:py-[1.125rem] sm:pl-5">
+                <div className="flex items-start gap-3.5 sm:items-center">
+                  <span className="hidden min-[420px]:block">
+                    <IndustryMark industry={file.industry} />
                   </span>
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                    <span className="font-mono">{file.id}</span>
-                    <span className="inline-flex items-center gap-2">
-                      <span aria-hidden>·</span>
-                      {file.files.length +
-                        (file.imported && file.confirmation ? 1 : 0) +
-                        (file.verified ? file.replyFiles.length : 0)}{" "}
-                      files · {file.coverage}
+                  <div className="flex min-w-0 flex-col items-start gap-1.5 wrap-anywhere">
+                    <span className="text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] wrap-anywhere">
+                      {file.name}
                     </span>
-                  </span>
-                  <span className="text-xs text-muted-foreground lg:hidden">
-                    {file.sender.split("<")[0] || "Unknown broker"} ·{" "}
-                    {file.effectiveDate || "Start unknown"}
-                  </span>
-                  <span className="mt-1 sm:hidden">
-                    <CaseStatus held={file.held} decision={file.decision} />
-                  </span>
-                  <span className="text-xs text-muted-foreground md:hidden">
-                    {reviewerName(file.decision) ?? file.action}
-                  </span>
+                    <span className="text-xs leading-5 text-muted-foreground">
+                      <span className="font-mono">{file.id}</span> · {docs}{" "}
+                      files<span className="xl:hidden"> · {file.coverage}</span>
+                    </span>
+                    <span className="text-xs text-muted-foreground md:hidden">
+                      {broker} · {file.effectiveDate || "Start unknown"}
+                    </span>
+                    <div className="mt-1 flex flex-col gap-1.5 sm:hidden">
+                      {status}
+                      <span className="text-xs text-muted-foreground">
+                        {action}
+                      </span>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </TableCell>
-            <TableCell className="hidden lg:table-cell">
-              <div className="max-w-48 truncate font-medium">
-                {file.sender.split("<")[0] || "Unknown broker"}
-              </div>
-              <div className="mt-1 text-xs text-muted-foreground">
-                {file.effectiveDate || "Start unknown"}
-              </div>
-            </TableCell>
-            <TableCell className="hidden sm:table-cell">
-              <CaseStatus held={file.held} decision={file.decision} />
-            </TableCell>
-            <TableCell className="hidden whitespace-normal md:table-cell">
-              {reviewerName(file.decision) ?? file.action}
-            </TableCell>
-            <TableCell className="text-muted-foreground tabular-nums">
-              {file.decision || file.imported?.remote
-                ? new Date(
-                    outcome(file.decision)?.at ??
-                      file.imported?.receivedAt ??
-                      ""
-                  ).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                  })
-                : file.imported
-                  ? "New"
-                  : file.ageHours + "h"}
-            </TableCell>
-            <TableCell className="pr-3 sm:pr-5">
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={"Review " + file.name}
-                aria-haspopup="dialog"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  open(file.id)
-                }}
-              >
-                <ChevronRight />
-              </Button>
-            </TableCell>
-          </TableRow>
-        ))}
+              </TableCell>
+              <TableCell className="hidden xl:table-cell">
+                <span className="font-medium">{file.coverage}</span>
+                <div className="mt-1.5 max-w-44 text-xs whitespace-normal text-muted-foreground">
+                  {file.industry || "Operations unknown"}
+                </div>
+              </TableCell>
+              <TableCell className="hidden md:table-cell">
+                <div className="max-w-40 truncate font-medium">{broker}</div>
+                <div className="mt-1.5 text-xs text-muted-foreground">
+                  {file.effectiveDate || "Start unknown"}
+                </div>
+              </TableCell>
+              <TableCell className="hidden max-w-52 whitespace-normal sm:table-cell">
+                {status}
+                <p className="mt-1.5 text-xs leading-5 wrap-anywhere text-muted-foreground">
+                  {action}
+                </p>
+              </TableCell>
+              <TableCell className="pr-1 sm:pr-5">
+                <div className="flex flex-col items-start gap-2 min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between">
+                  <span className="text-sm text-muted-foreground tabular-nums">
+                    {received}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={"Review " + file.name}
+                    aria-haspopup="dialog"
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      open(file.id)
+                    }}
+                  >
+                    <ChevronRight />
+                  </Button>
+                </div>
+              </TableCell>
+            </TableRow>
+          )
+        })}
       </TableBody>
     </Table>
   )
@@ -291,6 +321,17 @@ export function Inbox({
   const [selected, setSelected] = useState<string | null>(null)
   const [notes, setNotes] = useState<Record<string, Verification>>({})
   const [imports, setImports] = useState<Imported[]>(initial)
+  const [day, setDay] = useState(() => easternDay())
+  useEffect(() => {
+    if (!staff) return
+    const update = () => setDay(easternDay())
+    const timer = window.setInterval(update, 60000)
+    window.addEventListener("focus", update)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener("focus", update)
+    }
+  }, [staff])
   if (previousView !== view) {
     setPreviousView(view)
     setTab(start)
@@ -305,12 +346,15 @@ export function Inbox({
   ].map((file) => ({
     ...file,
     decision: staff ? file.imported?.remote?.decision : practice[file.id],
+    expired:
+      !!staff && expiredReferral(file, file.imported?.remote?.decision, day),
   }))
   const current = cases.find((row) => row.id === selected)
   const openCases = cases.filter((row) => !row.decision)
   const referrals = cases.filter(
     (row) => outcome(row.decision)?.action === "refer"
   )
+  const expiredCount = referrals.filter((row) => row.expired).length
   const decided = cases.filter(
     (row) => row.decision && outcome(row.decision)?.action !== "refer"
   )
@@ -320,45 +364,48 @@ export function Inbox({
     {
       id: "all",
       name: staff ? "Open" : "All submissions",
-      short: staff ? "Open" : "All",
+      icon: InboxIcon,
       rows: openCases,
     },
     {
       id: "held",
       name: "Needs attention",
-      short: "Attention",
+      icon: CircleAlert,
       rows: openCases.filter((row) => row.held),
     },
     {
       id: "ready",
       name: "Ready for review",
-      short: "Ready",
+      icon: CircleCheckBig,
       rows: openCases.filter((row) => !row.held),
     },
-    ...(staff || view !== "assistant" || referrals.length || decided.length
-      ? [
-          {
-            id: "referrals",
-            name: "Referrals",
-            short: "Referrals",
-            rows: referrals,
-          },
-          {
-            id: "decided",
-            name: "Decisions",
-            short: "Decisions",
-            rows: decided,
-          },
-        ]
-      : []),
+
+    {
+      id: "referrals",
+      name: "Referrals",
+      icon: Forward,
+      rows: referrals,
+    },
+    {
+      id: "decided",
+      name: "Decisions",
+      icon: FileCheck2,
+      rows: decided,
+    },
   ]
   const needle = query.trim().toLowerCase()
-  const result = (groups.find((group) => group.id === tab)?.rows ?? [])
+  const currentGroup = groups.find((group) => group.id === tab) ?? groups[0]
+  const selectGroup = (id: string) => {
+    setTab(id)
+    setQuery("")
+  }
+  const result = currentGroup.rows
     .filter((row) =>
       [
         row.id,
         row.name,
         row.industry,
+        row.expired ? "loss report expired" : "",
         row.action,
         row.decision ? decisionLabels[outcome(row.decision)!.action] : "",
         reviewerName(row.decision) ?? "",
@@ -385,122 +432,189 @@ export function Inbox({
   }
 
   return (
-    <div className="flex flex-col gap-7 sm:gap-9">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
-            Submission inbox
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {views[view]} view ·{" "}
-            {operator.role === "compliance"
-              ? "Read only for your account"
-              : staff
-                ? "Shared inbox"
-                : "Sample workspace · Changes last until refresh"}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            variant="outline"
-            disabled={!result.length}
-            onClick={() => setSelected(result[0].id)}
-          >
-            <span className="hidden sm:inline">
-              {tab === "decided" ? "View latest" : "Review next"}
-            </span>
-            <span className="sm:hidden">Review</span>
-            <ArrowRight data-icon="inline-end" />
-          </Button>
-          {operator.role === "assistant" && (
-            <IntakeDialog
-              connected={!!staff}
-              previous={imports}
-              onCreate={(record) => {
-                setImports((previous) => [record, ...previous])
-                reset()
-                setSelected(record.id)
-              }}
-            />
-          )}
-        </div>
-      </div>
+    <div className="flex flex-col gap-6 sm:gap-8">
       <Tabs
+        orientation="vertical"
         value={tab}
-        onValueChange={(value) => setTab(String(value))}
-        className="gap-4"
+        onValueChange={(value) => selectGroup(String(value))}
+        className="min-w-0 flex-col gap-6"
       >
-        <div className="flex flex-col-reverse justify-between gap-4 lg:flex-row lg:items-center">
-          <TabsList
-            aria-label="Submission stage"
-            className="max-w-full min-w-0 justify-start overflow-x-auto sm:w-fit"
-          >
-            {groups.map((group) => (
-              <TabsTrigger
-                value={group.id}
-                key={group.id}
-                aria-label={group.name}
-              >
-                <span className="hidden sm:inline">{group.name}</span>
-                <span className="sm:hidden">{group.short}</span>
-                <Badge variant="secondary" className="hidden sm:inline-flex">
-                  {group.rows.length}
-                </Badge>
+        <aside className="queue-navigation fixed inset-y-0 left-0 hidden w-56 flex-col overflow-y-auto border-r border-sidebar-border bg-sidebar px-3 py-5 text-sidebar-foreground lg:flex">
+          <div className="px-3">
+            <Brand />
+          </div>
+          <div className="mt-10 mb-3 px-3 text-[0.6875rem] font-medium tracking-[.07em] text-muted-foreground uppercase">
+            Submissions
+          </div>
+          <TabsList aria-label="Submission stage">
+            {groups.map(({ id, name, icon: Icon, rows }) => (
+              <TabsTrigger value={id} key={id} aria-label={name}>
+                <Icon />
+                {id === "all" && staff ? "Open cases" : name}
+                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                  {rows.length}
+                </span>
               </TabsTrigger>
             ))}
           </TabsList>
-          <SearchBox query={query} change={setQuery} />
+        </aside>
+        <div className="flex flex-wrap items-center justify-between gap-5">
+          <div className="flex flex-col gap-2.5">
+            <h1 className="font-heading text-[1.625rem] leading-[1.22] font-semibold tracking-[-0.025em] sm:text-[1.875rem]">
+              {tab === "all" ? "Submission inbox" : currentGroup.name}
+            </h1>
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              {operator.role === "compliance"
+                ? views[view] + " view · Read only for your account"
+                : !staff
+                  ? "Synthetic cases · Changes last until refresh"
+                  : tab === "referrals"
+                    ? "Pending independent review, oldest first"
+                    : tab === "decided"
+                      ? "Final outcomes, most recent first"
+                      : tab === "held"
+                        ? "Cases with missing or conflicting evidence"
+                        : tab === "ready"
+                          ? "Complete evidence, awaiting an underwriter"
+                          : "Commercial property and general liability"}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              disabled={!result.length}
+              onClick={() => setSelected(result[0].id)}
+            >
+              <span className="hidden sm:inline">
+                {tab === "decided" ? "View latest" : "Review next"}
+              </span>
+              <span className="sm:hidden">Review</span>
+              <ArrowRight data-icon="inline-end" />
+            </Button>
+            {operator.role === "assistant" && (
+              <IntakeDialog
+                connected={!!staff}
+                previous={imports}
+                onCreate={(record) => {
+                  setImports((previous) => [record, ...previous])
+                  reset()
+                  setSelected(record.id)
+                }}
+              />
+            )}
+          </div>
         </div>
-        {groups.map((group) => (
-          <TabsContent key={group.id} value={group.id}>
-            <div className="overflow-hidden rounded-xl border bg-card shadow-xs">
-              {result.length ? (
-                <Queue
-                  rows={result}
-                  oldest={oldest}
-                  reverse={() => setOldest(!oldest)}
-                  open={setSelected}
-                />
-              ) : (
-                <Empty className="min-h-72">
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <SearchX />
-                    </EmptyMedia>
-                    <EmptyTitle>
-                      {needle
-                        ? "No matching submissions"
-                        : "No submissions at this stage"}
-                    </EmptyTitle>
-                    <EmptyDescription>
-                      {needle
-                        ? "Try a business name, industry or submission ID."
-                        : "There are no cases here right now."}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                  <EmptyContent>
-                    <Button variant="outline" onClick={reset}>
-                      {staff ? "Show open submissions" : "Show all submissions"}
-                    </Button>
-                  </EmptyContent>
-                </Empty>
-              )}
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3.5 text-xs text-muted-foreground sm:px-6">
-                <span role="status">
-                  Showing {result.length} of {cases.length} submissions
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <FlaskConical className="size-3.5" />
-                  {staff
-                    ? "Shared inbox"
-                    : imports.length
-                      ? "Session only"
-                      : "Sample data"}
-                </span>
-              </div>
+        {expiredCount > 0 && tab !== "referrals" && (
+          <Alert variant="attention">
+            <CircleAlert />
+            <AlertTitle>
+              {expiredCount === 1
+                ? "One referral needs a new loss report"
+                : expiredCount + " referrals need new loss reports"}
+            </AlertTitle>
+            <AlertDescription>
+              <Button
+                variant="link"
+                size="sm"
+                className="px-0"
+                onClick={() => {
+                  setTab("referrals")
+                  setQuery("loss report expired")
+                }}
+              >
+                View expired referrals
+              </Button>
+            </AlertDescription>
+          </Alert>
+        )}
+        <section className="min-w-0">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <SearchBox query={query} change={setQuery} />
+            <span
+              className="hidden text-sm text-muted-foreground lg:block"
+              role="status"
+            >
+              {needle ? result.length + " of " : ""}
+              {currentGroup.rows.length}{" "}
+              {currentGroup.rows.length === 1 ? "submission" : "submissions"}
+            </span>
+            <div className="lg:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      aria-label={"Queue · " + currentGroup.name}
+                    />
+                  }
+                >
+                  <currentGroup.icon data-icon="inline-start" />
+                  {currentGroup.name}
+                  <ChevronDown data-icon="inline-end" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-60">
+                  <DropdownMenuRadioGroup
+                    value={tab}
+                    onValueChange={(value) => selectGroup(String(value))}
+                  >
+                    {groups.map(({ id, name, icon: Icon, rows }) => (
+                      <DropdownMenuRadioItem value={id} key={id} closeOnClick>
+                        <Icon />
+                        {name}
+                        <span className="ml-auto text-xs tabular-nums">
+                          {rows.length}
+                        </span>
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
-          </TabsContent>
-        ))}
+          </div>
+          {groups.map((group) => (
+            <TabsContent
+              key={group.id}
+              value={group.id}
+              className="overflow-hidden rounded-lg border"
+            >
+              <div className="min-w-0">
+                {result.length ? (
+                  <Queue
+                    rows={result}
+                    oldest={oldest}
+                    reverse={() => setOldest(!oldest)}
+                    open={setSelected}
+                  />
+                ) : (
+                  <Empty className="min-h-72">
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <SearchX />
+                      </EmptyMedia>
+                      <EmptyTitle>
+                        {needle
+                          ? "No matching submissions"
+                          : "No submissions at this stage"}
+                      </EmptyTitle>
+                      <EmptyDescription>
+                        {needle
+                          ? "Try a business name, industry or submission ID."
+                          : "There are no cases here right now."}
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    <EmptyContent>
+                      <Button variant="outline" onClick={reset}>
+                        {staff
+                          ? "Show open submissions"
+                          : "Show all submissions"}
+                      </Button>
+                    </EmptyContent>
+                  </Empty>
+                )}
+              </div>
+            </TabsContent>
+          ))}
+        </section>
       </Tabs>
       <Sheet
         open={!!current}
@@ -515,6 +629,7 @@ export function Inbox({
             role={operator.role}
             operator={operator}
             decision={current.decision}
+            expired={current.expired}
             onDecided={(decision) => {
               if (!staff)
                 setPractice((previous) => ({
@@ -534,11 +649,15 @@ export function Inbox({
                 outcome(decision)?.action === "refer" ? "referrals" : "decided"
               )
             }}
-            onSaved={(updated) =>
+            onSaved={(updated) => {
               setImports((previous) =>
                 previous.map((row) => (row.id === updated.id ? updated : row))
               )
-            }
+              if (current.expired) {
+                setQuery("")
+                setTab("referrals")
+              }
+            }}
             onVerify={(entry) =>
               setNotes((previous) => ({ ...previous, [current.id]: entry }))
             }
