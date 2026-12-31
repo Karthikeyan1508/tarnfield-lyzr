@@ -1,3 +1,29 @@
+Tarnfield | Phase 4 | Human approval and corrected evidence
+
+2026-12-31 UTC
+PASS 129 tests, TypeScript, lint and the production build.
+PASS Disposable PostgreSQL with simulated storage and staff exercised the
+     application queries and audit triggers. Altered text, wrong runs,
+     duplicates, stale reviews, mismatched files, missing reasons and
+     changed previews were rejected. No decisions or deliveries occurred.
+PASS Birchway retained its original totals and revision 1 approval.
+     A verified $10.8M reply on line 4 produced SENIOR_REVIEW. The $8.4M
+     alternative preview produced STANDARD_REVIEW. Local agent validators
+     accepted no further request for the resolved discrepancy.
+PASS Cedar had no draft to approve. A synthetic reissue of its loss PDF
+     retained zero claims and STANDARD_REVIEW. The old PDF remained readable.
+PASS Authenticated shared inbox read and preview only. All three new actions
+     rejected anonymous calls with 401. Eight originals and six saved reports
+     checked. Both previews matched the isolated results. Signed out.
+     Neon retained 2 submissions, 2 reviews, 8 documents, 32 audit events,
+     0 approvals and 0 decisions. No new inference or credential changes.
+PASS Chrome with isolated fixtures checked cancellation, test approval,
+     the unsent badge, Cedar's absent approval control, and both revised
+     histories and file lists. No horizontal overflow in the checked panels.
+LIMIT Chrome blocked automated file selection. The saved screens were
+     populated through the isolated server. Browser upload and the final
+     save click were not exercised together.
+
 Tarnfield | Phase 4.3 | Broker correspondence
 
 2026-12-31 UTC | broker-v1-brief-v1-document-v5 | GPT-6 Sol

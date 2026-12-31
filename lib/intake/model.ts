@@ -8,7 +8,45 @@ export type Attachment = {
   source: string
 }
 
+export type Approval = {
+  runId: string
+  actor: string
+  at: string
+  text: string
+}
+export type Revision = {
+  revision: number
+  at: string
+  actor: string
+  reason: string | null
+  source: string | null
+  finding: string
+  applicationUSD: number | null
+  scheduleUSD: number | null
+  propertyUSD: number | null
+  approval: Approval | null
+}
+export type Confirmation = {
+  amountUSD: number
+  evidenceId: string
+  actorId: string
+  reason: string
+  filename: string
+  locator: string
+}
+export type CorrectionPreview = {
+  token: string
+  title: string
+  filename: string
+  excerpt: string
+  revision: number
+  result: ReturnType<typeof import("../../reference/appetite.ts").evaluate>
+  changes: { label: string; before: string; after: string }[]
+  messages: string[]
+}
+
 export type Packet = {
+  confirmation?: Confirmation
   name: string
   industry: string
   sender: string
@@ -35,6 +73,14 @@ export type Imported = {
   remote?: {
     author: string
     reviewId: string
+    revision: number
+    history: Revision[]
+    archived: {
+      title: string
+      filename: string
+      source: string
+      documentId: string
+    }[]
     reviewedOn: string
     docs: Record<string, string>
     result: ReturnType<typeof import("../../reference/appetite.ts").evaluate>

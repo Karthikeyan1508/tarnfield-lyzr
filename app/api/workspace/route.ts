@@ -13,6 +13,8 @@ import { loadAgentState, startRead } from "@/lib/server/document-runs"
 import { loadBriefState, startBrief } from "@/lib/server/brief-runs"
 import { loadBrokerState, startBroker } from "@/lib/server/broker-runs"
 
+import { approveDraft, correctEvidence } from "@/lib/server/follow-up"
+
 export const runtime = "nodejs"
 const cookie = "tarnfield_access"
 const headers = { "Cache-Control": "private, no-store" }
@@ -42,7 +44,14 @@ export async function POST(req: NextRequest) {
     if (
       !Number.isSafeInteger(length) ||
       length < 0 ||
-      length > (op === "import" ? 16 * 1024 * 1024 : 1024)
+      length >
+        (op === "import"
+          ? 16 * 1024 * 1024
+          : op === "correction-preview" || op === "correction-save"
+            ? 6 * 1024 * 1024
+            : op === "broker-approve"
+              ? 16384
+              : 1024)
     )
       return json({ error: "Invalid request size." }, 413)
     const key =
@@ -88,6 +97,25 @@ export async function POST(req: NextRequest) {
       if (staff.role !== "assistant")
         return json({ error: "An assistant must start the broker check." }, 403)
       return json(await startBroker(await req.text(), staff))
+    }
+    if (op === "broker-approve") {
+      if (staff.role === "compliance")
+        return json({ error: "Read-only access." }, 403)
+      return json(
+        await approveDraft(await req.json().catch(() => null), staff),
+        201
+      )
+    }
+    if (op === "correction-preview" || op === "correction-save") {
+      if (staff.role !== "assistant")
+        return json({ error: "Only assistants can verify corrections." }, 403)
+      const form = await req.formData().catch(() => null)
+      if (!form || !length)
+        return json({ error: "Choose a correction file." }, 400)
+      return json(
+        await correctEvidence(form, staff, op === "correction-save"),
+        op === "correction-save" ? 201 : 200
+      )
     }
     if (op === "download") {
       const bytes = await download(await req.text())

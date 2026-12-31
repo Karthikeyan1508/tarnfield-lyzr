@@ -60,14 +60,28 @@ export async function authenticate(key: string): Promise<Staff | undefined> {
   )
   return staff as Staff | undefined
 }
-export async function listInbox() {
-  const rows = await database()
-    .query(`select s.number,s.received_at,s.created_by,a.name as author,r.id as review_id,r.packet,r.result,r.reviewed_on::text,
- (select jsonb_object_agg(d.sha256,d.id) from tarnfield.documents d where d.submission_id=s.id) as docs
+const inboxSQL = `select s.number,s.received_at,a.name as author,r.id as review_id,r.revision,r.packet,r.result,r.reviewed_on::text,
+ (select jsonb_object_agg(d.sha256,d.id) from tarnfield.documents d where d.submission_id=s.id) as docs,
+ (select coalesce(jsonb_agg(jsonb_build_object('title', 'Earlier '||d.kind, 'filename',d.filename,'source','Superseded evidence','documentId',d.id) order by d.filename),'[]')
+  from tarnfield.documents d where d.submission_id=s.id
+  and not exists(select from jsonb_array_elements(r.packet->'attachments') x where x->>'hash'=d.sha256)
+  and d.sha256 is distinct from r.packet#>>'{confirmation,evidenceId}') as archived,
+ (select jsonb_agg(jsonb_build_object(
+    'revision',v.revision,'at',v.created_at,'actor',coalesce(st.name,a.name),
+    'reason',e.detail->>'reason','source',e.detail->>'filename','finding',v.result->>'finding',
+    'applicationUSD',v.packet->'applicationUSD','scheduleUSD',v.packet->'scheduleUSD','propertyUSD',v.result->'propertyUSD',
+    'approval',(select jsonb_build_object('runId',m.id,'actor',h.name,'at',m.approved_at,'text',m.body)
+     from tarnfield.broker_messages m join tarnfield.staff h on h.id=m.approved_by where m.review_id=v.id order by m.approved_at desc limit 1)
+  ) order by v.revision desc)
+  from tarnfield.reviews v left join tarnfield.audit_events e on e.review_id=v.id and e.event='evidence_corrected'
+  left join tarnfield.staff st on st.id=e.actor_id where v.submission_id=s.id) as history
  from tarnfield.submissions s join tarnfield.staff a on a.id=s.created_by
  cross join lateral (select * from tarnfield.reviews where submission_id=s.id order by revision desc limit 1) r
  where not exists (select from tarnfield.decisions where review_id=r.id)
- order by s.received_at,s.number limit 200`)
+ and ($1::uuid is null or s.id=$1)
+ order by s.received_at,s.number limit 200`
+export async function listInbox(submissionId?: string) {
+  const rows = await database().query(inboxSQL, [submissionId ?? null])
   return rows.map((row) => ({
     id: "IN-" + row.number,
     receivedAt: new Date(row.received_at).toISOString(),
@@ -78,11 +92,14 @@ export async function listInbox() {
       result: row.result,
       reviewedOn: row.reviewed_on,
       reviewId: row.review_id,
+      revision: row.revision,
+      history: row.history,
+      archived: row.archived,
     },
   }))
 }
 
-function citations(doc: Attachment, packet: Packet) {
+export function citations(doc: Attachment, packet: Packet) {
   const fields: Partial<Record<Attachment["kind"], (keyof Packet)[]>> = {
     application: [
       "name",
@@ -141,25 +158,7 @@ export async function persist(files: File[], manualName: string, actor: Staff) {
   )
   if (existing)
     throw new IntakeFailure("These documents are already in the shared inbox.")
-  const written: string[] = []
-  let committing = false
-  try {
-    const uploads = await Promise.allSettled(
-      documents.map(async ({ key, file }) => {
-        const bytes = new Uint8Array(await file.arrayBuffer())
-        await storage().send(
-          new PutObjectCommand({
-            Bucket: bucket,
-            Key: key,
-            Body: bytes,
-            ContentType: "application/octet-stream",
-          })
-        )
-        written.push(key)
-      })
-    )
-    const failed = uploads.find((upload) => upload.status === "rejected")
-    if (failed) throw failed.reason
+  return withUploads(id, documents, async () => {
     const tx = database()
     const queries = [
       tx.query(
@@ -228,7 +227,6 @@ export async function persist(files: File[], manualName: string, actor: Staff) {
         ]
       )
     )
-    committing = true
     const [insert] = await tx.transaction(queries)
     const row = insert[0]
     return {
@@ -241,12 +239,48 @@ export async function persist(files: File[], manualName: string, actor: Staff) {
         result,
         reviewedOn: reviewDate,
         author: actor.name,
+        revision: 1,
+        history: [],
+        archived: [],
       },
     }
+  })
+}
+
+export async function withUploads<T>(
+  id: string,
+  documents: { key: string; file: File }[],
+  commit: () => Promise<T>
+) {
+  const written: string[] = []
+  let committing = false
+  try {
+    const uploads = await Promise.allSettled(
+      documents.map(async ({ key, file }) => {
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        await storage().send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            Body: bytes,
+            ContentType: "application/octet-stream",
+          })
+        )
+        written.push(key)
+      })
+    )
+    const failed = uploads.find((upload) => upload.status === "rejected")
+    if (failed) throw failed.reason
+    committing = true
+    return await commit()
   } catch (error) {
     const code = (error as { code?: string }).code ?? ""
     // A timed-out commit can still have succeeded. Never remove its evidence on an uncertain outcome.
-    if (!committing || (/^[0-9A-Z]{5}$/.test(code) && !code.startsWith("08"))) {
+    if (
+      !committing ||
+      error instanceof IntakeFailure ||
+      (/^[0-9A-Z]{5}$/.test(code) && !code.startsWith("08"))
+    ) {
       const cleaned = await Promise.allSettled(
         written.map((Key) =>
           storage().send(new DeleteObjectCommand({ Bucket: bucket, Key }))
@@ -257,7 +291,7 @@ export async function persist(files: File[], manualName: string, actor: Staff) {
     } else console.error("Verify intake commit for", id)
     if (code === "23505")
       throw new IntakeFailure(
-        "These documents are already in the shared inbox."
+        "Duplicate evidence or a newer review exists. Refresh the inbox."
       )
     throw error
   }

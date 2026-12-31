@@ -113,7 +113,10 @@ async function readSchedule(bytes: Uint8Array) {
   }
 }
 
-export async function readPacket(files: File[]): Promise<Packet> {
+export async function readPacket(
+  files: File[],
+  expectedApplicant?: string
+): Promise<Packet> {
   const problem = checkSelection(files)
   if (problem) throw new IntakeError(problem)
   const packet: Packet = {
@@ -291,6 +294,11 @@ export async function readPacket(files: File[]): Promise<Packet> {
       )
     }
   }
+  if (
+    expectedApplicant !== undefined &&
+    !names.has(expectedApplicant.trim().replace(/\s+/g, " ").toLowerCase())
+  )
+    throw new IntakeError("The document must identify the same applicant.")
   if (names.size > 1 || refs.size > 1)
     throw new IntakeError(
       "The applicant names or submission IDs do not match. Keep only files from one submission."

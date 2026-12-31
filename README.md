@@ -63,6 +63,19 @@ Run `npm run lyzr:broker` and `npm run lyzr:broker -- --cedar` for isolated synt
 
 The latest verification in [phase-4-checks.txt](docs/phase-4-checks.txt) distinguishes local contract tests, live Neon reads and Lyzr readiness. A configured key alone does not establish a successful agent run.
 
+## Phase 4 · Human approval and corrected evidence
+
+Use synthetic training cases only. The shared inbox records approvals and revisions permanently. Run `node --test tests/follow-up.test.mjs` to try the whole flow in disposable PostgreSQL with simulated staff and storage. It uses the same review queries and database triggers without loading credentials or contacting Lyzr.
+
+1. Open **Agent → 3 · Broker** and compare the draft with the cited evidence. Birchway’s application shows $8,400,000 and its schedule shows $10,800,000. Cedar’s documents agree, so there is no draft or approval control.
+2. Choose **Review for approval**. Read the full subject and body. Cancel to leave the draft pending. **Approve exact text** records the signed-in person, time and exact message once. Assistants and underwriting staff can approve. Compliance has read-only access. No email is sent and the guide result stays unchanged.
+3. When new evidence arrives, an assistant can choose **Add corrected evidence** independently of approval. Check the source yourself. A matching From header cannot authenticate a broker. Choose one revised application or loss PDF, a Locations XLSX (up to 5 MB), or a short UTF-8 broker confirmation (up to 16 KB). Enter how you verified it.
+4. For an unresolved property discrepancy, [the synthetic Birchway reply](public/demo/replies/TF-1047/confirmation.txt) shows the TXT format. Include the original sender address in From, the single case reference in Subject, a blank line and one `Confirmed property value: $10,800,000` line using either original amount. For a new amount, obtain corrected source documents. Revised PDFs and workbooks must identify the same applicant and reference.
+5. Choose **Preview correction**. Check the file, changed values, reason and new guide result. Preview makes no writes. Use **Back** to change anything. **Verify and save revision** rechecks the evidence against the current open review. The server stores a new document, citations, review and audit entry. An outdated preview requires another check.
+6. Review **Files** and **History**. Earlier evidence remains available, and approvals stay with their original revision. A replacement application or schedule requires a fresh property check. A loss report alone preserves a verified property confirmation. The new review starts without agent reports. Run the agents again in order if needed.
+
+For the training date of December 31, 2026, the $10.8M Birchway confirmation routes to senior review. A reissued Cedar loss report with the same zero claims leaves standard review unchanged. The live guide uses the current Eastern date and checks report freshness again. A human underwriter still owns any quote, decline or referral. No schema migration or new credentials are required.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.
@@ -163,7 +176,7 @@ The root layout loads Inter for text and Geist Mono for identifiers. The font fi
 | `app/layout.tsx` | Sets the page title, font variables and theme provider for every route. |
 | `app/page.tsx` | Renders the header and inbox at the home route. |
 | `components/workspace-header.tsx` | Displays the assistant identity, theme switch and guide drawn from the same rules as the checks. |
-| `public/demo/` | Holds the original applications, broker emails, workbooks, loss reports and two simulated follow-ups. Only synthetic files belong here. |
+| `public/demo/` | Holds the original applications, broker emails, workbooks, loss reports and simulated follow-ups. Only synthetic files belong here. |
 | `lib/samples.json` | Supplies the manually prepared facts for each document set. |
 | `lib/submissions.ts` | Adds building and contents values, checks for missing evidence, applies a verified reply and builds links to the originals. |
 | `reference/appetite.ts` | Evaluates a set of facts against the fictional guide. Its return value has issues, rule IDs, guide version, finding and reconciled property value. |
@@ -203,6 +216,5 @@ For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and s
 
 ## Next engineering steps
 
-1. Add a human approval screen for broker correspondence and a corrected evidence workflow.
-2. Add a separate human underwriting decision screen.
-3. Test a hosted server deployment with the intended reviewers, then record the client presentation.
+1. Add a separate human underwriting decision screen.
+2. Test a hosted server deployment with the intended reviewers, then record the client presentation.

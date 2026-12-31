@@ -89,7 +89,7 @@ export function prepareBrief(
       .filter(
         (c) =>
           !(
-            conflict &&
+            (conflict || packet.confirmation) &&
             c.reason === "conflicting" &&
             (c.sourceId === application?.sourceId ||
               c.sourceId === schedule?.sourceId)

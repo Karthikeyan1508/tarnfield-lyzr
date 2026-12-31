@@ -131,6 +131,7 @@ export function assess(
       scheduleUSD: packet.scheduleUSD,
       glUSD: packet.glUSD,
       openIssues: packet.issues,
+      resolution: packet.confirmation,
     })
   return {
     result,

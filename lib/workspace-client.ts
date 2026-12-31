@@ -1,7 +1,7 @@
 import type { BrokerState } from "./agents/broker"
 import type { BriefState } from "./agents/brief"
 import type { AgentState } from "./agents/document"
-import type { Imported } from "./intake/model"
+import type { Imported, CorrectionPreview } from "./intake/model"
 
 export type StaffSession = { name: string; role: string }
 export type WorkspaceState = {
@@ -44,6 +44,28 @@ export async function saveSubmission(
 export async function getDocument(id: string, filename: string) {
   const res = await request("download", id)
   return new File([await res.blob()], filename)
+}
+
+export async function approveCorrespondence(
+  reviewId: string,
+  runId: string,
+  subject: string,
+  body: string
+): Promise<Imported> {
+  const res = await request(
+    "broker-approve",
+    JSON.stringify({ reviewId, runId, subject, body })
+  )
+  return { ...(await res.json()), files: [] }
+}
+export async function previewCorrection(
+  form: FormData
+): Promise<CorrectionPreview> {
+  return (await request("correction-preview", form)).json()
+}
+export async function saveCorrection(form: FormData): Promise<Imported> {
+  const res = await request("correction-save", form)
+  return { ...(await res.json()), files: [] }
 }
 
 export async function brokerDraft(

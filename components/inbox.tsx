@@ -175,6 +175,7 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                     <span className="inline-flex items-center gap-2">
                       <span aria-hidden>·</span>
                       {file.files.length +
+                        (file.imported && file.confirmation ? 1 : 0) +
                         (file.verified ? file.replyFiles.length : 0)}{" "}
                       files · {file.coverage}
                     </span>
@@ -417,8 +418,14 @@ export function Inbox({
       >
         {current && (
           <SubmissionReview
-            key={current.id}
+            key={current.imported?.remote?.reviewId ?? current.id}
             file={current}
+            role={staff?.role ?? ""}
+            onSaved={(updated) =>
+              setImports((previous) =>
+                previous.map((row) => (row.id === updated.id ? updated : row))
+              )
+            }
             onVerify={(entry) =>
               setNotes((previous) => ({ ...previous, [current.id]: entry }))
             }

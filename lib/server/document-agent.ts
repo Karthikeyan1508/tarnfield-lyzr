@@ -196,6 +196,7 @@ export function verifyOutput(
     }
   }
   if (
+    !packet.confirmation &&
     packet.applicationUSD !== null &&
     packet.scheduleUSD !== null &&
     packet.applicationUSD !== packet.scheduleUSD

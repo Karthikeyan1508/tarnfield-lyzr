@@ -20,6 +20,10 @@ import { Badge } from "@/components/ui/badge"
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import {
+  ApproveMessage,
+  type FollowUpProps,
+} from "@/components/review-follow-up"
 import { DocumentRead } from "@/components/document-read"
 import { brokerDraft, underwritingBrief } from "@/lib/workspace-client"
 import { actions, type BriefReport, type Reading } from "@/lib/agents/brief"
@@ -117,18 +121,23 @@ function Report({ run }: { run: AgentRun<BriefReport> }) {
   )
 }
 
-function BrokerResult({ run }: { run: AgentRun<BrokerReport> }) {
+function BrokerResult({
+  run,
+  ...props
+}: { run: AgentRun<BrokerReport> } & FollowUpProps) {
   const { draft, citations, internalChecks } = run.report
   return (
     <>
       {draft ? (
         <>
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="secondary">Draft only</Badge>
-            <span className="text-xs text-muted-foreground">
-              Awaiting human review · Nothing sent
-            </span>
-          </div>
+          {!props.remote.history[0]?.approval && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">Draft only</Badge>
+              <span className="text-xs text-muted-foreground">
+                Awaiting human review · Nothing sent
+              </span>
+            </div>
+          )}
           <section className="flex flex-col gap-2">
             <h4 className="text-xs text-muted-foreground">Subject</h4>
             <p className="font-semibold wrap-anywhere">{draft.subject}</p>
@@ -151,6 +160,12 @@ function BrokerResult({ run }: { run: AgentRun<BrokerReport> }) {
               ))}
             </section>
           )}
+          <ApproveMessage
+            {...props}
+            runId={run.runId}
+            subject={draft.subject}
+            body={draft.body}
+          />
           {draft.topics.includes("loss_history") ? (
             <p className="text-xs text-muted-foreground">
               Check the loss history gap in the saved review before using this
@@ -294,7 +309,8 @@ function AgentStep<T>({
   )
 }
 
-export function ReviewAgents({ reviewId }: { reviewId: string }) {
+export function ReviewAgents(props: FollowUpProps) {
+  const { reviewId } = props.remote
   return (
     <Tabs key={reviewId} defaultValue="documents" className="gap-5">
       <TabsList aria-label="Review agents" className="w-full">
@@ -320,7 +336,7 @@ export function ReviewAgents({ reviewId }: { reviewId: string }) {
         <AgentStep
           reviewId={reviewId}
           load={brokerDraft}
-          result={BrokerResult}
+          result={({ run }) => <BrokerResult run={run} {...props} />}
           title="Broker correspondence"
           button="Check for a draft"
           prerequisite="Complete the document read and underwriting brief first."

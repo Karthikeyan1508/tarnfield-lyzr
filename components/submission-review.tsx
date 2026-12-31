@@ -48,7 +48,16 @@ import {
 import { getDocument } from "@/lib/workspace-client"
 import { guide } from "@/reference/appetite"
 
-type ReviewProps = { file: Submission; onVerify: (entry: Verification) => void }
+import {
+  CorrectEvidence,
+  ReviewHistory,
+  type FollowUpProps,
+} from "@/components/review-follow-up"
+
+type ReviewProps = {
+  file: Submission
+  onVerify: (entry: Verification) => void
+} & Pick<FollowUpProps, "role" | "onSaved">
 
 function downloadSource(file: File) {
   const url = URL.createObjectURL(
@@ -79,7 +88,10 @@ function Documents({ files }: { files: CaseDocument[] }) {
             ? Mail
             : FileText
         return (
-          <li key={filename} className="flex items-center gap-3 py-3">
+          <li
+            key={("documentId" in doc && doc.documentId) || filename}
+            className="flex items-center gap-3 py-3"
+          >
             <Icon className="size-5 text-muted-foreground" />
             <div className="min-w-0 flex-1">
               <p className="font-medium">{title}</p>
@@ -129,7 +141,10 @@ function Documents({ files }: { files: CaseDocument[] }) {
   )
 }
 
-function VerifyReply({ file, onVerify }: ReviewProps) {
+function VerifyReply({
+  file,
+  onVerify,
+}: Pick<ReviewProps, "file" | "onVerify">) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState("")
   return (
@@ -255,7 +270,9 @@ function Facts({ file }: { file: Submission }) {
             usd(file.result.propertyUSD),
             file.verified
               ? "Confirmed broker reply"
-              : "Schedule · " + file.scheduleSource,
+              : file.imported?.remote && file.confirmation
+                ? "Broker confirmation · " + file.confirmation.locator
+                : "Schedule · " + file.scheduleSource,
           ],
         ]
       : []),
@@ -353,8 +370,24 @@ function Review({ file }: { file: Submission }) {
   )
 }
 
-export function SubmissionReview({ file, onVerify }: ReviewProps) {
-  const files = file.verified ? [...file.files, ...file.replyFiles] : file.files
+export function SubmissionReview({
+  file,
+  onVerify,
+  role,
+  onSaved,
+}: ReviewProps) {
+  const remote = file.imported?.remote
+  const confirmation = file.imported ? file.confirmation : undefined
+  const files: CaseDocument[] = file.verified
+    ? [...file.files, ...file.replyFiles]
+    : [...file.files]
+  if (confirmation && remote)
+    files.push({
+      title: "Broker confirmation",
+      filename: confirmation.filename,
+      source: confirmation.locator,
+      documentId: remote.docs[confirmation.evidenceId],
+    })
   return (
     <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
       <SheetHeader className="gap-2 p-5 pr-14 sm:p-6 sm:pr-14">
@@ -363,6 +396,9 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
             {file.id}
           </span>
           <CaseStatus held={file.held} />
+          {remote && (
+            <Badge variant="outline">Revision {remote.revision}</Badge>
+          )}
         </div>
         <SheetTitle className="wrap-anywhere">{file.name}</SheetTitle>
         <SheetDescription>
@@ -383,20 +419,48 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
         </TabsList>
         <Separator />
         <TabsContent value="review" className="overflow-y-auto p-5 sm:p-6">
+          {remote && remote.revision > 1 && (
+            <Alert className="mb-4">
+              <ClipboardCheck />
+              <AlertTitle>
+                Evidence rechecked · Revision {remote.revision}
+              </AlertTitle>
+              <AlertDescription>
+                {remote.history[0]?.source} · {remote.history[0]?.reason}
+              </AlertDescription>
+            </Alert>
+          )}
           <Review file={file} />
         </TabsContent>
         {file.imported?.remote && (
           <TabsContent value="agent" className="overflow-y-auto p-5 sm:p-6">
-            <ReviewAgents reviewId={file.imported.remote.reviewId} />
+            <ReviewAgents
+              remote={file.imported.remote}
+              role={role}
+              onSaved={onSaved}
+            />
           </TabsContent>
         )}
         <TabsContent value="files" className="overflow-y-auto p-5 sm:p-6">
           <h3 className="font-semibold">Source documents</h3>
           <Documents files={files} />
+          {!!remote?.archived.length && (
+            <section className="mt-5">
+              <h3 className="font-semibold">Earlier documents</h3>
+              <Documents files={remote.archived} />
+            </section>
+          )}
         </TabsContent>
         <TabsContent value="history" className="overflow-y-auto p-5 sm:p-6">
           <ol className="flex flex-col gap-5 leading-relaxed">
-            {file.imported ? (
+            {remote?.history.length ? (
+              <>
+                <li>
+                  Broker reference · {file.imported?.reference || "Missing"}
+                </li>
+                <ReviewHistory history={remote.history} />
+              </>
+            ) : file.imported ? (
               <li>
                 <h3 className="font-semibold">
                   Imported by {file.imported.remote?.author ?? assistant.name}
@@ -460,6 +524,9 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
               ? "On hold for an assistant to check the evidence."
               : "Awaiting a human underwriter’s decision."}
           </p>
+        )}
+        {remote && (
+          <CorrectEvidence remote={remote} role={role} onSaved={onSaved} />
         )}
         <SheetClose render={<Button variant="outline" />}>
           Back to inbox
