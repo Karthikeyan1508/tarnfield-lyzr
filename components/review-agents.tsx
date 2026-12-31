@@ -134,7 +134,9 @@ function BrokerResult({
             <div className="flex flex-wrap items-center gap-2">
               <Badge variant="secondary">Draft only</Badge>
               <span className="text-xs text-muted-foreground">
-                Awaiting human review · Nothing sent
+                {props.remote.decision
+                  ? "Review closed · Nothing sent"
+                  : "Awaiting human review · Nothing sent"}
               </span>
             </div>
           )}

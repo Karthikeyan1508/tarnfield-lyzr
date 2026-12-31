@@ -11,6 +11,11 @@ import {
   Mail,
   MailOpen,
 } from "lucide-react"
+import {
+  DecisionControls,
+  DecisionSummary,
+} from "@/components/underwriting-decision"
+import { isUnderwriter, type Decision } from "@/lib/decisions"
 import { ReviewAgents } from "@/components/review-agents"
 import { CaseStatus } from "@/components/case-labels"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -57,6 +62,7 @@ import {
 type ReviewProps = {
   file: Submission
   onVerify: (entry: Verification) => void
+  onDecided: (decision: Decision) => void
 } & Pick<FollowUpProps, "role" | "onSaved">
 
 function downloadSource(file: File) {
@@ -318,11 +324,13 @@ function Review({ file }: { file: Submission }) {
                 : "All required evidence is present. The requested limits are within the demo guide."
   return (
     <div className="flex flex-col gap-5">
-      <Alert role="status">
-        {file.held ? <CircleAlert /> : <ClipboardCheck />}
-        <AlertTitle>{file.action}</AlertTitle>
-        <AlertDescription>{summary}</AlertDescription>
-      </Alert>
+      {!file.imported?.remote?.decision && (
+        <Alert role="status">
+          {file.held ? <CircleAlert /> : <ClipboardCheck />}
+          <AlertTitle>{file.action}</AlertTitle>
+          <AlertDescription>{summary}</AlertDescription>
+        </Alert>
+      )}
       {conflict && (
         <div className="flex flex-col gap-2">
           <h3 className="font-semibold">Original property values</h3>
@@ -375,6 +383,7 @@ export function SubmissionReview({
   onVerify,
   role,
   onSaved,
+  onDecided,
 }: ReviewProps) {
   const remote = file.imported?.remote
   const confirmation = file.imported ? file.confirmation : undefined
@@ -391,11 +400,11 @@ export function SubmissionReview({
   return (
     <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
       <SheetHeader className="gap-2 p-5 pr-14 sm:p-6 sm:pr-14">
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <span className="font-mono text-xs text-muted-foreground">
             {file.id}
           </span>
-          <CaseStatus held={file.held} />
+          <CaseStatus held={file.held} decision={remote?.decision} />
           {remote && (
             <Badge variant="outline">Revision {remote.revision}</Badge>
           )}
@@ -419,6 +428,11 @@ export function SubmissionReview({
         </TabsList>
         <Separator />
         <TabsContent value="review" className="overflow-y-auto p-5 sm:p-6">
+          {remote?.decision && (
+            <div className="mb-4">
+              <DecisionSummary decision={remote.decision} />
+            </div>
+          )}
           {remote && remote.revision > 1 && (
             <Alert className="mb-4">
               <ClipboardCheck />
@@ -500,23 +514,39 @@ export function SubmissionReview({
                 Guide {file.result.guideVersion} ·{" "}
                 {file.result.ruleIds.join(", ")}
               </h3>
-              <p className="text-muted-foreground">{file.action}</p>
-            </li>
-            <li>
-              <h3 className="font-semibold">
-                No underwriting decision recorded
-              </h3>
               <p className="text-muted-foreground">
-                {file.imported?.remote
-                  ? "The original documents and review are saved in the shared inbox."
-                  : "This demo history lasts until you refresh the page."}
+                {remote?.decision
+                  ? "Guide result · " + file.result.finding.replaceAll("_", " ")
+                  : file.action}
               </p>
             </li>
+            {remote?.decision ? (
+              <li>
+                <DecisionSummary decision={remote.decision} />
+              </li>
+            ) : (
+              <li>
+                <h3 className="font-semibold">
+                  No underwriting decision recorded
+                </h3>
+                <p className="text-muted-foreground">
+                  {file.imported?.remote
+                    ? "The original documents and review are saved in the shared inbox."
+                    : "This demo history lasts until you refresh the page."}
+                </p>
+              </li>
+            )}
           </ol>
         </TabsContent>
       </Tabs>
       <SheetFooter className="shrink-0 border-t p-5 sm:p-6">
-        {file.held && file.reply ? (
+        {remote?.decision ? (
+          <p className="text-sm text-muted-foreground" role="status">
+            Decision recorded · Read-only review
+          </p>
+        ) : file.imported && remote && isUnderwriter(role) ? (
+          <DecisionControls file={file} role={role} onDecided={onDecided} />
+        ) : file.held && file.reply ? (
           <VerifyReply file={file} onVerify={onVerify} />
         ) : (
           <p className="text-sm text-muted-foreground">
@@ -525,7 +555,7 @@ export function SubmissionReview({
               : "Awaiting a human underwriter’s decision."}
           </p>
         )}
-        {remote && (
+        {remote && !remote.decision && (
           <CorrectEvidence remote={remote} role={role} onSaved={onSaved} />
         )}
         <SheetClose render={<Button variant="outline" />}>

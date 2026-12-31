@@ -11,6 +11,7 @@ import {
   SearchX,
   X,
 } from "lucide-react"
+import { decisionLabels } from "@/lib/decisions"
 import { IntakeDialog } from "@/components/intake-dialog"
 import type { Imported } from "@/lib/intake/model"
 import { CaseStatus, IndustryMark } from "@/components/case-labels"
@@ -123,6 +124,7 @@ type QueueProps = {
 }
 
 function Queue({ rows, oldest, reverse, open }: QueueProps) {
+  const decided = !!rows[0]?.imported?.remote?.decision
   const Arrow = oldest ? ArrowDown : ArrowUp
   return (
     <Table aria-label="Insurance submissions">
@@ -133,21 +135,29 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
             Broker · Policy start
           </TableHead>
           <TableHead className="hidden sm:table-cell">Status</TableHead>
-          <TableHead className="hidden md:table-cell">Next step</TableHead>
+          <TableHead className="hidden md:table-cell">
+            {decided ? "Reviewer" : "Next step"}
+          </TableHead>
           <TableHead
             className="w-20"
-            aria-sort={oldest ? "descending" : "ascending"}
+            aria-sort={
+              decided ? "descending" : oldest ? "ascending" : "descending"
+            }
           >
-            <Button
-              variant="ghost"
-              size="sm"
-              className="-ml-2"
-              onClick={reverse}
-              title={oldest ? "Show newest first" : "Show oldest first"}
-            >
-              {rows.some((row) => row.imported?.remote) ? "Received" : "Age"}{" "}
-              <Arrow data-icon="inline-end" />
-            </Button>
+            {decided ? (
+              "Decided"
+            ) : (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-ml-2"
+                onClick={reverse}
+                title={oldest ? "Show newest first" : "Show oldest first"}
+              >
+                {rows.some((row) => row.imported?.remote) ? "Received" : "Age"}{" "}
+                <Arrow data-icon="inline-end" />
+              </Button>
+            )}
           </TableHead>
           <TableHead className="w-12 pr-4 sm:pr-6">
             <span className="sr-only">Review</span>
@@ -185,10 +195,13 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                     {file.effectiveDate || "Start unknown"}
                   </span>
                   <span className="mt-1 sm:hidden">
-                    <CaseStatus held={file.held} />
+                    <CaseStatus
+                      held={file.held}
+                      decision={file.imported?.remote?.decision}
+                    />
                   </span>
                   <span className="text-xs text-muted-foreground md:hidden">
-                    {file.action}
+                    {file.imported?.remote?.decision?.actor ?? file.action}
                   </span>
                 </div>
               </div>
@@ -202,17 +215,23 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
               </div>
             </TableCell>
             <TableCell className="hidden sm:table-cell">
-              <CaseStatus held={file.held} />
+              <CaseStatus
+                held={file.held}
+                decision={file.imported?.remote?.decision}
+              />
             </TableCell>
             <TableCell className="hidden whitespace-normal md:table-cell">
-              {file.action}
+              {file.imported?.remote?.decision?.actor ?? file.action}
             </TableCell>
             <TableCell className="text-muted-foreground tabular-nums">
               {file.imported?.remote
-                ? new Date(file.imported.receivedAt).toLocaleDateString(
-                    "en-US",
-                    { month: "short", day: "numeric" }
-                  )
+                ? new Date(
+                    file.imported.remote.decision?.at ??
+                      file.imported.receivedAt
+                  ).toLocaleDateString("en-US", {
+                    month: "short",
+                    day: "numeric",
+                  })
                 : file.imported
                   ? "New"
                   : file.ageHours + "h"}
@@ -258,20 +277,39 @@ export function Inbox({
       : samples.map((sample) => prepare(sample, notes[sample.id]))),
   ]
   const current = cases.find((row) => row.id === selected)
+  const openCases = cases.filter((row) => !row.imported?.remote?.decision)
+  const decided = cases.filter((row) => row.imported?.remote?.decision)
+  const decisionTime = (row: Submission) =>
+    Date.parse(row.imported?.remote?.decision?.at ?? "")
   const groups = [
-    { id: "all", name: "All submissions", short: "All", rows: cases },
+    {
+      id: "all",
+      name: staff ? "Open" : "All submissions",
+      short: staff ? "Open" : "All",
+      rows: openCases,
+    },
     {
       id: "held",
       name: "Needs attention",
       short: "Attention",
-      rows: cases.filter((row) => row.held),
+      rows: openCases.filter((row) => row.held),
     },
     {
       id: "ready",
       name: "Ready for review",
       short: "Ready",
-      rows: cases.filter((row) => !row.held),
+      rows: openCases.filter((row) => !row.held),
     },
+    ...(staff
+      ? [
+          {
+            id: "decided",
+            name: "Decisions",
+            short: "Decisions",
+            rows: decided,
+          },
+        ]
+      : []),
   ]
   const needle = query.trim().toLowerCase()
   const result = (groups.find((group) => group.id === tab)?.rows ?? [])
@@ -281,18 +319,22 @@ export function Inbox({
         row.name,
         row.industry,
         row.action,
+        row.imported?.remote?.decision
+          ? decisionLabels[row.imported.remote.decision.action]
+          : "",
         row.coverage,
         row.imported?.reference ?? "",
         row.sender,
       ].some((value) => value.toLowerCase().includes(needle))
     )
-    .sort(
-      (a, b) =>
-        (oldest ? 1 : -1) *
-        (b.ageHours - a.ageHours ||
-          (a.imported?.receivedAt ?? "").localeCompare(
-            b.imported?.receivedAt ?? ""
-          ))
+    .sort((a, b) =>
+      tab === "decided"
+        ? decisionTime(b) - decisionTime(a)
+        : (oldest ? 1 : -1) *
+          (b.ageHours - a.ageHours ||
+            (a.imported?.receivedAt ?? "").localeCompare(
+              b.imported?.receivedAt ?? ""
+            ))
     )
   const reset = () => {
     setQuery("")
@@ -316,7 +358,9 @@ export function Inbox({
             disabled={!result.length}
             onClick={() => setSelected(result[0].id)}
           >
-            <span className="hidden sm:inline">Review next</span>
+            <span className="hidden sm:inline">
+              {tab === "decided" ? "View latest" : "Review next"}
+            </span>
             <span className="sm:hidden">Review</span>
             <ArrowRight data-icon="inline-end" />
           </Button>
@@ -339,7 +383,10 @@ export function Inbox({
         className="gap-4"
       >
         <div className="flex flex-col-reverse justify-between gap-4 md:flex-row md:items-center">
-          <TabsList aria-label="Submission stage" className="w-full sm:w-fit">
+          <TabsList
+            aria-label="Submission stage"
+            className="max-w-full justify-start overflow-x-auto sm:w-fit"
+          >
             {groups.map((group) => (
               <TabsTrigger
                 value={group.id}
@@ -348,10 +395,7 @@ export function Inbox({
               >
                 <span className="hidden sm:inline">{group.name}</span>
                 <span className="sm:hidden">{group.short}</span>
-                <Badge
-                  variant="secondary"
-                  className="hidden min-[360px]:inline-flex"
-                >
+                <Badge variant="secondary" className="hidden sm:inline-flex">
                   {group.rows.length}
                 </Badge>
               </TabsTrigger>
@@ -388,7 +432,7 @@ export function Inbox({
                   </EmptyHeader>
                   <EmptyContent>
                     <Button variant="outline" onClick={reset}>
-                      Show all submissions
+                      {staff ? "Show open submissions" : "Show all submissions"}
                     </Button>
                   </EmptyContent>
                 </Empty>
@@ -421,6 +465,17 @@ export function Inbox({
             key={current.imported?.remote?.reviewId ?? current.id}
             file={current}
             role={staff?.role ?? ""}
+            onDecided={(decision) => {
+              setImports((previous) =>
+                previous.map((row) =>
+                  row.id === current.id && row.remote
+                    ? { ...row, remote: { ...row.remote, decision } }
+                    : row
+                )
+              )
+              setQuery("")
+              setTab("decided")
+            }}
             onSaved={(updated) =>
               setImports((previous) =>
                 previous.map((row) => (row.id === updated.id ? updated : row))

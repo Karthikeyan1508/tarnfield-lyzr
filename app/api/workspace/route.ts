@@ -13,6 +13,8 @@ import { loadAgentState, startRead } from "@/lib/server/document-runs"
 import { loadBriefState, startBrief } from "@/lib/server/brief-runs"
 import { loadBrokerState, startBroker } from "@/lib/server/broker-runs"
 
+import { isUnderwriter } from "@/lib/decisions"
+import { recordDecision } from "@/lib/server/decision"
 import { approveDraft, correctEvidence } from "@/lib/server/follow-up"
 
 export const runtime = "nodejs"
@@ -49,7 +51,7 @@ export async function POST(req: NextRequest) {
           ? 16 * 1024 * 1024
           : op === "correction-preview" || op === "correction-save"
             ? 6 * 1024 * 1024
-            : op === "broker-approve"
+            : op === "broker-approve" || op === "decision"
               ? 16384
               : 1024)
     )
@@ -97,6 +99,17 @@ export async function POST(req: NextRequest) {
       if (staff.role !== "assistant")
         return json({ error: "An assistant must start the broker check." }, 403)
       return json(await startBroker(await req.text(), staff))
+    }
+    if (op === "decision") {
+      if (!isUnderwriter(staff.role))
+        return json(
+          { error: "Only underwriting staff can record decisions." },
+          403
+        )
+      return json(
+        await recordDecision(await req.json().catch(() => null), staff),
+        201
+      )
     }
     if (op === "broker-approve") {
       if (staff.role === "compliance")

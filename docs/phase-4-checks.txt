@@ -1,3 +1,28 @@
+Tarnfield | Human underwriting decisions
+
+2026-12-31 UTC
+PASS 135 tests, TypeScript, ESLint and production build.
+PASS Isolated Next.js route and PostgreSQL tests exercised staff authentication,
+     malformed requests, invalid roles, revoked access, concurrent requests,
+     stale reports, superseded reviews and the decision audit trigger.
+PASS Birchway blocked all outcomes on hold. After the $10.8M confirmation,
+     a standard underwriter could not quote, and a senior could.
+PASS Cedar recorded a synthetic decline once. A separate copy allowed
+     an ordinary underwriter to quote at exactly $10M. A guide exception
+     variant accepted only referral.
+PASS Chrome used the built app on loopback with a synthetic reviewer,
+     disposable PostgreSQL and simulated object storage. Checked blank
+     reason, cancellation, Back, confirmation, read-only results and reload.
+     Birchway quote, Cedar decline and Northline referral were test inputs
+     only. Northline disabled Quote and Decline. Rechecked resolved wording
+     after removing the open-review prompt from closed cases.
+PASS The shared inbox denied an anonymous decision attempt for a nonexistent
+     review. The assistant session only read the eight originals, six saved
+     reports and case histories and previewed two corrections. Signed out.
+     Shared Neon retained 2 reviews, 32 audit events and 0 decisions.
+     No active production underwriting accounts. No live decision writes,
+     staff provisioning, Lyzr inference or hosted workflow changes.
+
 Tarnfield | Phase 4 | Human approval and corrected evidence
 
 2026-12-31 UTC

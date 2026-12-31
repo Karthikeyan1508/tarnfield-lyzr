@@ -1,3 +1,4 @@
+import type { Decision } from "../decisions.ts"
 import type { Facts, LossPeriod } from "../../reference/appetite.ts"
 
 export type Attachment = {
@@ -72,6 +73,7 @@ export type Imported = {
   packet: Packet
   remote?: {
     author: string
+    decision?: Decision | null
     reviewId: string
     revision: number
     history: Revision[]

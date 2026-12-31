@@ -60,7 +60,21 @@ export async function authenticate(key: string): Promise<Staff | undefined> {
   )
   return staff as Staff | undefined
 }
-const inboxSQL = `select s.number,s.received_at,a.name as author,r.id as review_id,r.revision,r.packet,r.result,r.reviewed_on::text,
+export const lockSQL = `select s.id from tarnfield.submissions s
+ join tarnfield.reviews r on r.submission_id=s.id where r.id=$1 for update of s`
+// Keep the oldest open cases and most recent decisions independently so
+// completed reviews cannot crowd out open work.
+const inboxSQL = `with queue as (
+ select s.id,r.id as review_id,
+ row_number() over (partition by (d.review_id is null) order by d.decided_at desc,s.received_at,s.number) as position
+ from tarnfield.submissions s
+ cross join lateral (select id from tarnfield.reviews where submission_id=s.id order by revision desc limit 1) r
+ left join tarnfield.decisions d on d.review_id=r.id
+ where ($1::uuid is null or s.id=$1)
+)
+select s.number,s.received_at,a.name as author,r.id as review_id,r.revision,r.packet,r.result,r.reviewed_on::text,
+ case when d.review_id is not null then jsonb_build_object(
+ 'actor',reviewer.name,'role',d.actor_role,'action',d.action,'reason',d.reason,'at',d.decided_at) end as decision,
  (select jsonb_object_agg(d.sha256,d.id) from tarnfield.documents d where d.submission_id=s.id) as docs,
  (select coalesce(jsonb_agg(jsonb_build_object('title', 'Earlier '||d.kind, 'filename',d.filename,'source','Superseded evidence','documentId',d.id) order by d.filename),'[]')
   from tarnfield.documents d where d.submission_id=s.id
@@ -75,11 +89,12 @@ const inboxSQL = `select s.number,s.received_at,a.name as author,r.id as review_
   ) order by v.revision desc)
   from tarnfield.reviews v left join tarnfield.audit_events e on e.review_id=v.id and e.event='evidence_corrected'
   left join tarnfield.staff st on st.id=e.actor_id where v.submission_id=s.id) as history
- from tarnfield.submissions s join tarnfield.staff a on a.id=s.created_by
- cross join lateral (select * from tarnfield.reviews where submission_id=s.id order by revision desc limit 1) r
- where not exists (select from tarnfield.decisions where review_id=r.id)
- and ($1::uuid is null or s.id=$1)
- order by s.received_at,s.number limit 200`
+ from queue q join tarnfield.submissions s on s.id=q.id join tarnfield.staff a on a.id=s.created_by
+ join tarnfield.reviews r on r.id=q.review_id
+ left join tarnfield.decisions d on d.review_id=r.id
+ left join tarnfield.staff reviewer on reviewer.id=d.actor_id
+ where q.position<=200
+ order by d.decided_at desc nulls first,s.received_at,s.number`
 export async function listInbox(submissionId?: string) {
   const rows = await database().query(inboxSQL, [submissionId ?? null])
   return rows.map((row) => ({
@@ -88,6 +103,7 @@ export async function listInbox(submissionId?: string) {
     packet: row.packet,
     remote: {
       author: row.author,
+      decision: row.decision,
       docs: row.docs,
       result: row.result,
       reviewedOn: row.reviewed_on,

@@ -69,6 +69,7 @@ export function ApproveMessage({
         </AlertDescription>
       </Alert>
     )
+  if (remote.decision) return null
   if (!["assistant", "underwriter", "senior", "cuo"].includes(role))
     return <p>Read-only access. Nothing has been sent.</p>
   async function approve() {

@@ -8,15 +8,13 @@ import {
   download,
   IntakeFailure,
   listInbox,
+  lockSQL,
   withUploads,
   type Staff,
 } from "./workspace.ts"
 import { prepareCorrection, type CurrentReview } from "./correction.ts"
 
-// The decision trigger locks this same row. Check the current revision again
-// in a separate statement after the lock has been acquired.
-const lockSQL = `select s.id from tarnfield.submissions s
- join tarnfield.reviews r on r.submission_id=s.id where r.id=$1 for update of s`
+// Recheck the current review after taking the submission lock.
 const openReview = `r.id=$1 and not exists(select from tarnfield.decisions where review_id=r.id)
  and not exists(select from tarnfield.reviews newer where newer.submission_id=r.submission_id and newer.revision>r.revision)`
 const stale =

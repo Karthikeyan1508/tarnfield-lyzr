@@ -7,6 +7,7 @@ import {
   CircleAlert,
   CircleCheck,
 } from "lucide-react"
+import { decisionLabels, type Decision } from "@/lib/decisions"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 
@@ -39,7 +40,15 @@ export function IndustryMark({ industry }: { industry: string }) {
   )
 }
 
-export function CaseStatus({ held }: { held: boolean }) {
+export function CaseStatus({
+  held,
+  decision,
+}: {
+  held: boolean
+  decision?: Decision | null
+}) {
+  if (decision)
+    return <Badge variant="secondary">{decisionLabels[decision.action]}</Badge>
   return held ? (
     <Badge variant="attention">
       <CircleAlert />

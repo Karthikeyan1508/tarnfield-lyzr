@@ -1,3 +1,4 @@
+import type { Decision } from "./decisions"
 import type { BrokerState } from "./agents/broker"
 import type { BriefState } from "./agents/brief"
 import type { AgentState } from "./agents/document"
@@ -44,6 +45,16 @@ export async function saveSubmission(
 export async function getDocument(id: string, filename: string) {
   const res = await request("download", id)
   return new File([await res.blob()], filename)
+}
+
+export async function submitDecision(
+  reviewId: string,
+  action: Decision["action"],
+  reason: string
+): Promise<Decision> {
+  return (
+    await request("decision", JSON.stringify({ reviewId, action, reason }))
+  ).json()
 }
 
 export async function approveCorrespondence(

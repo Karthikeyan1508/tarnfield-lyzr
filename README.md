@@ -76,13 +76,33 @@ Use synthetic training cases only. The shared inbox records approvals and revisi
 
 For the training date of December 31, 2026, the $10.8M Birchway confirmation routes to senior review. A reissued Cedar loss report with the same zero claims leaves standard review unchanged. The live guide uses the current Eastern date and checks report freshness again. A human underwriter still owns any quote, decline or referral. No schema migration or new credentials are required.
 
+## Human underwriting decisions
+
+Use synthetic submissions only. This step uses the existing decision and audit tables. It needs no migration, model change or additional Lyzr key.
+
+1. Sign in with your own **underwriter**, **senior** or **cuo** staff account. Assistant and compliance accounts can read outcomes but cannot submit one. A database administrator can provision a separate reviewer through the existing `staff:add` command. Keep that key private and separate from the assistant key.
+2. Open a submission. Check the guide, current revision, source files, any saved agent reports and earlier corrections. The underwriter chooses the outcome. No option is preselected. Unresolved evidence or expired loss history blocks all three actions.
+3. Choose **Quote**, **Decline** or **Refer**. Only Refer is available for a guide exception. The fictional guide allows a standard underwriter to quote through $10M of property value. Above $10M through $50M requires senior or chief authority. Only the chief can quote above $50M. These limits restrict quoting. An authorized underwriter can still decline or refer an otherwise eligible review.
+4. Enter a reason, choose **Review decision**, verify the applicant, revision, limits, action and reason, then confirm. Back allows edits. Cancel exits without a write. Confirmation permanently records the outcome. A quote does not calculate a premium or bind coverage. No action sends an email, assigns work or changes a policy.
+5. Open **Decisions** to find recent outcomes. Review and History show the decision, reason, time, staff name and role. The evidence and existing reports remain readable. A decided review cannot accept a second decision, a new correction or a new broker approval. Recording Refer completes the initial review. Assignment and resolution by another reviewer are separate future work.
+
+### How the decision is checked
+
+The browser sends the review ID, action and written reason to the same authenticated workspace route. The server takes the staff identity from the session, locks the submission and checks the latest revision and active role. PostgreSQL checks the saved guide result, Eastern-date report freshness and quoting authority. It records the decision and audit event in the same transaction. Refresh the inbox after an uncertain response to see whether the write committed.
+
+### Where Lyzr fits
+
+The three Lyzr agents support evidence review. [Lyzr SuperFlow](https://docs.lyzr.ai/enterprise/api/superflow/node-types) can coordinate steps and pause for human approval in supported workspaces. A future flow could notify reviewers when a brief is ready and link back to the case. Keep the decision in the authenticated inbox. Workflow callbacks and model output have no permission to act as an underwriter. This implementation does not provision or run a hosted SuperFlow.
+
+Run `node --test tests/decision.test.mjs` for isolated API tests using synthetic roles, disposable PostgreSQL and in-memory storage. The tests use separate case variants for incompatible outcomes. They never need live database, storage or Lyzr credentials.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.
 
 ### Open a configured workspace
 
-Run `npm run dev` and use the sign-in screen. Use only your personal staff key in the field. In the original private workspace the approved assistant's key was stored in `TARNFIELD_STAFF_KEY` inside the ignored `.env.local` file. This variable is used by the end-to-end test. Normal sign-in checks the supplied key against a hash in PostgreSQL. Never give anyone the complete environment file. Shared mode retrieves up to 200 open cases in oldest-first order. Use **Explore sample cases** to see the separate replay.
+Run `npm run dev` and use the sign-in screen. Use only your personal staff key in the field. In the original private workspace the approved assistant's key was stored in `TARNFIELD_STAFF_KEY` inside the ignored `.env.local` file. This variable is used by the end-to-end test. Normal sign-in checks the supplied key against a hash in PostgreSQL. Never give anyone the complete environment file. Shared mode retrieves up to 200 open cases in oldest-first order and the 200 most recent decisions separately. Use **Explore sample cases** to see the separate replay.
 
 ### Set up a fresh checkout
 
@@ -106,7 +126,7 @@ neon deploy
 - Dana confirmed five years of loss history issued within 90 days, the three TIV authority bands, referral of guide exceptions and human oversight. Policy start date, broker and supporting sources appear in the workbench. The demo uses Eastern dates, whole dollars, a required broker sender and revenue, an application and a property schedule for property risks. GL stands for general liability. The $2M per-occurrence threshold, industry, state and construction lists are fictional.
 - The single guide is demo-2026-Q4. Use a new version when rules change. Report age is measured at intake and checked again at decision time. The current queue displays the original snapshot. A new review and refreshed evidence are necessary if that snapshot expires.
 - Only signed-in assistants can import in shared mode. Access keys are a pilot mechanism. The eight-hour HTTP-only cookie expires in the browser. The underlying staff key remains valid until revoked. The server reads the original files and checks the parsed data. No browser-provided recommendation is trusted.
-- Demo examples and simulated reply verification stay in memory. The live submission, guide, documents, evidence, review and audit events persist. AI document reads require separate configuration. No outbound emails, policy updates, live decision screen or automatically generated decisions are included.
+- Demo examples and simulated reply verification stay in memory. The live submission, guide, documents, evidence, review and audit events persist. AI document reads require separate configuration. Authorized underwriting staff can record a decision. No outbound emails, policy updates or automatic decisions are included.
 - The database enforces additional checks on decision and message inserts. Operational SQL access is privileged. Use synthetic submissions only. Before production use, add identity management, malware scanning, ongoing stale-review handling, monitoring and retention policies.
 
 ## Phase 2 · Explore the offline import demo
@@ -137,7 +157,7 @@ These steps describe the separate sample mode. Use synthetic data only. The new 
 
 - PDF applications use the labels in the included template, such as Legal name, Primary operations, Requested coverage and Total property value. Loss reports use Loss history, Lines covered, Observation period, Report issued and Reported claims. Only page 1 is parsed. Extra pages, unrecognized PDFs and scans require manual review. Encrypted and unreadable files may be rejected.
 - XLSX schedules use a Locations sheet with the applicant and reference above the header, locations in column B, building and contents values in D and E, and a Total property value row. No formulas or macros are executed. Currency amounts use whole US dollars. TXT files are plain broker notes.
-- This is deterministic template parsing. OCR and a follow-up workflow for newly imported cases remain future work. The optional Lyzr integration is available in the shared inbox. The sample reply feature belongs to the original Atlas and Harbor examples only.
+- This is deterministic template parsing. OCR remains future work. Corrected evidence is available for shared cases. The optional Lyzr integration is available in the shared inbox. The sample reply feature belongs to the original Atlas and Harbor examples only.
 
 ## Walk through a real review problem
 
@@ -216,5 +236,5 @@ For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and s
 
 ## Next engineering steps
 
-1. Add a separate human underwriting decision screen.
+1. Design the assignment and resolution of referrals after the first human decision.
 2. Test a hosted server deployment with the intended reviewers, then record the client presentation.
