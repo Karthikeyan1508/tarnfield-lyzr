@@ -79,6 +79,20 @@ export async function saveCorrection(form: FormData): Promise<Imported> {
   return { ...(await res.json()), files: [] }
 }
 
+export type FlowStatus = {
+  configured: boolean
+  pending: boolean
+  completed: number
+  failed: boolean
+}
+export async function superflow(
+  reviewId: string,
+  run = false
+): Promise<FlowStatus> {
+  return (
+    await request(run ? "superflow-run" : "superflow-status", reviewId)
+  ).json()
+}
 export async function brokerDraft(
   reviewId: string,
   start = false

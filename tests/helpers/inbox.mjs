@@ -29,7 +29,7 @@ export const staff = {
 }
 export const demo = (path) =>
   readFile(new URL("../../public/demo/" + path, import.meta.url))
-export async function seed() {
+export async function seed(savedSteps = 3) {
   await db.exec(
     await readFile(new URL("../../db/001_intake.sql", import.meta.url), "utf8")
   )
@@ -53,6 +53,10 @@ export async function seed() {
         .map(async (name) => new File([await demo(folder + name)], name))
     )
     const { remote } = await persist(files, "", staff)
+    if (!savedSteps) {
+      cases.push({ reviewId: remote.reviewId })
+      continue
+    }
     const { run, brief, packet, docs, review } = await brokerExample(cedar)
     run.runId = randomUUID()
     brief.runId = randomUUID()
@@ -72,7 +76,11 @@ export async function seed() {
           }
     )
     const broker = { version: brokerVersion, runId: randomUUID(), report }
-    for (const [kind, item] of Object.entries({ document: run, brief, broker }))
+    for (const [kind, item] of Object.entries({
+      document: run,
+      brief,
+      broker,
+    }).slice(0, savedSteps))
       await db.query(
         "insert into tarnfield.audit_events(review_id,actor_id,event,detail) values($1,$2,$3,$4)",
         [

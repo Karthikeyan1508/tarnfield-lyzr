@@ -41,7 +41,7 @@ function sameIds(actual: string[], expected: string[]) {
 // Only the server may supply prose, amounts and document locations. The agent
 // prioritizes topics, chooses supporting context and identifies follow-up work.
 export function prepareBrief(
-  run: AgentRun,
+  run: Pick<AgentRun, "runId" | "version" | "report">,
   packet: Packet,
   docs: SourceDocument[],
   review: ReviewResult
@@ -239,5 +239,18 @@ export function prepareBrief(
       ),
     }
   }
-  return { message, validate, comparison }
+  // A minimal supported plan for computing the broker prompt. The actual
+  // brief is always validated separately before any results are retained.
+  const requiredPlan = {
+    sections: required
+      .map(({ topic, sourceIds }) => ({ topic, sourceIds }))
+      .sort((a, b) =>
+        conflict
+          ? Number(b.topic === "property") - Number(a.topic === "property")
+          : 0
+      ),
+    propertyComparison: comparison,
+    followUps: checks.map((c) => c.action),
+  }
+  return { message, validate, comparison, requiredPlan }
 }

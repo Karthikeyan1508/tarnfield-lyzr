@@ -12,6 +12,7 @@ import type { BrokerReport } from "@/lib/agents/broker"
 import {
   ClipboardList,
   NotebookPen,
+  Workflow,
   TriangleAlert,
   MailCheck,
 } from "lucide-react"
@@ -25,7 +26,12 @@ import {
   type FollowUpProps,
 } from "@/components/review-follow-up"
 import { DocumentRead } from "@/components/document-read"
-import { brokerDraft, underwritingBrief } from "@/lib/workspace-client"
+import {
+  brokerDraft,
+  underwritingBrief,
+  superflow,
+  type FlowStatus,
+} from "@/lib/workspace-client"
 import { actions, type BriefReport, type Reading } from "@/lib/agents/brief"
 import { labels, type AgentRun, type AgentState } from "@/lib/agents/document"
 
@@ -209,6 +215,7 @@ function BrokerResult({
 }
 
 type StepProps<T> = {
+  onChange: () => void
   reviewId: string
   load: (
     reviewId: string,
@@ -222,6 +229,7 @@ type StepProps<T> = {
 }
 
 function AgentStep<T>({
+  onChange,
   reviewId,
   load,
   result: Result,
@@ -252,6 +260,7 @@ function AgentStep<T>({
     setError("")
     try {
       setState(await load(reviewId, !refresh))
+      onChange()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load this review.")
     } finally {
@@ -311,40 +320,139 @@ function AgentStep<T>({
   )
 }
 
+function SuperFlow({
+  reviewId,
+  onRefresh,
+}: {
+  reviewId: string
+  onRefresh: () => void
+}) {
+  const [state, setState] = useState<FlowStatus>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  useEffect(() => {
+    let active = true
+    superflow(reviewId)
+      .then((s) => {
+        if (active) setState(s)
+      })
+      .catch((e) => {
+        if (active) setError(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [reviewId])
+  const refresh = !!error || !state || state.pending
+  async function run() {
+    if (busy) return
+    setBusy(true)
+    setError("")
+    try {
+      setState(await superflow(reviewId, !refresh))
+      onRefresh()
+    } catch (e) {
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Check the saved reports before retrying."
+      )
+      onRefresh()
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Alert>
+      <Workflow />
+      <AlertTitle>
+        Lyzr SuperFlow{" "}
+        {state && (
+          <Badge variant="secondary">{state.completed} of 3 saved</Badge>
+        )}
+      </AlertTitle>
+      <AlertDescription>
+        <p role="status">
+          {error
+            ? error
+            : busy
+              ? "Checking the review and running any missing steps. Leave this panel open."
+              : !state
+                ? "Checking saved reports…"
+                : state.completed === 3
+                  ? "All three reports are available below. No further agent calls are needed."
+                  : state.pending
+                    ? "A run is in progress. Check its status before starting another."
+                    : !state.configured
+                      ? "Connect SuperFlow on the server to run the agents together."
+                      : "Run the missing steps in order using synthetic evidence. Lyzr may charge credits. No correspondence is sent or decision recorded."}
+        </p>
+        {(error || (state && state.completed < 3 && state.configured)) && (
+          <Button size="sm" onClick={run} disabled={busy} aria-busy={busy}>
+            {busy
+              ? "Working…"
+              : refresh
+                ? "Check workflow status"
+                : state?.failed
+                  ? "Retry SuperFlow"
+                  : state?.completed
+                    ? "Continue SuperFlow"
+                    : "Run SuperFlow"}
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
+  )
+}
+
 export function ReviewAgents(props: FollowUpProps) {
+  const [reports, setReports] = useState(0)
+  const [progress, setProgress] = useState(0)
+  const update = () => setProgress((v) => v + 1)
   const { reviewId } = props.remote
   return (
-    <Tabs key={reviewId} defaultValue="documents" className="gap-5">
-      <TabsList aria-label="Review agents" className="w-full">
-        <TabsTrigger value="documents">1 · Documents</TabsTrigger>
-        <TabsTrigger value="brief">2 · Brief</TabsTrigger>
-        <TabsTrigger value="broker">3 · Broker</TabsTrigger>
-      </TabsList>
-      <TabsContent value="documents">
-        <DocumentRead reviewId={reviewId} />
-      </TabsContent>
-      <TabsContent value="brief">
-        <AgentStep
+    <div className="flex flex-col gap-4">
+      {props.role === "assistant" && !props.remote.decision && (
+        <SuperFlow
+          key={progress}
           reviewId={reviewId}
-          load={underwritingBrief}
-          result={Report}
-          title="Underwriting brief"
-          button="Prepare brief"
-          prerequisite="Complete the document read in Documents before preparing a brief."
-          description="Summarize cited evidence and list the items that still need a human check."
+          onRefresh={() => setReports((v) => v + 1)}
         />
-      </TabsContent>
-      <TabsContent value="broker">
-        <AgentStep
-          reviewId={reviewId}
-          load={brokerDraft}
-          result={({ run }) => <BrokerResult run={run} {...props} />}
-          title="Broker correspondence"
-          button="Check for a draft"
-          prerequisite="Complete the document read and underwriting brief first."
-          description="Check whether the broker needs to clarify property values or provide loss history. Any draft stays here for human review. Nothing is approved or sent."
-        />
-      </TabsContent>
-    </Tabs>
+      )}
+      <Tabs key={reports} defaultValue="documents" className="gap-5">
+        <TabsList aria-label="Review agents" className="w-full">
+          <TabsTrigger value="documents">1 · Documents</TabsTrigger>
+          <TabsTrigger value="brief">2 · Brief</TabsTrigger>
+          <TabsTrigger value="broker">3 · Broker</TabsTrigger>
+        </TabsList>
+        <TabsContent value="documents">
+          <DocumentRead reviewId={reviewId} onChange={update} />
+        </TabsContent>
+        <TabsContent value="brief">
+          <AgentStep
+            onChange={update}
+            reviewId={reviewId}
+            load={underwritingBrief}
+            result={Report}
+            title="Underwriting brief"
+            button="Prepare brief"
+            prerequisite="Complete the document read in Documents before preparing a brief."
+            description="Summarize cited evidence and list the items that still need a human check."
+          />
+        </TabsContent>
+        <TabsContent value="broker">
+          <AgentStep
+            onChange={update}
+            reviewId={reviewId}
+            load={brokerDraft}
+            result={({ run }) => <BrokerResult run={run} {...props} />}
+            title="Broker correspondence"
+            button="Check for a draft"
+            prerequisite="Complete the document read and underwriting brief first."
+            description="Check whether the broker needs to clarify property values or provide loss history. Any draft stays here for human review. Nothing is approved or sent."
+          />
+        </TabsContent>
+      </Tabs>
+    </div>
   )
 }

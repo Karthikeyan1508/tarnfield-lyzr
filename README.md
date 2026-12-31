@@ -90,11 +90,29 @@ Use synthetic submissions only. This step uses the existing decision and audit t
 
 The browser sends the review ID, action and written reason to the same authenticated workspace route. The server takes the staff identity from the session, locks the submission and checks the latest revision and active role. PostgreSQL checks the saved guide result, Eastern-date report freshness and quoting authority. It records the decision and audit event in the same transaction. Refresh the inbox after an uncertain response to see whether the write committed.
 
-### Where Lyzr fits
-
-The three Lyzr agents support evidence review. [Lyzr SuperFlow](https://docs.lyzr.ai/enterprise/api/superflow/node-types) can coordinate steps and pause for human approval in supported workspaces. A future flow could notify reviewers when a brief is ready and link back to the case. Keep the decision in the authenticated inbox. Workflow callbacks and model output have no permission to act as an underwriter. This implementation does not provision or run a hosted SuperFlow.
-
 Run `node --test tests/decision.test.mjs` for isolated API tests using synthetic roles, disposable PostgreSQL and in-memory storage. The tests use separate case variants for incompatible outcomes. They never need live database, storage or Lyzr credentials.
+
+## Lyzr SuperFlow · Three-agent review
+
+1. Sign in as an assistant and open **Agent** on a synthetic shared submission. The shadcn/ui status panel counts saved reports for this revision. Opening the tab reads status only.
+2. Choose **Run SuperFlow** to request all missing reports, or **Continue SuperFlow** if a previous step already succeeded. One execution can call up to three managed agents and may use Lyzr credits. The individual controls remain available.
+3. Review **1 · Documents**, **2 · Brief** and **3 · Broker**. With three saved reports there is nothing to run. A new evidence revision starts with its own empty report history.
+4. If a run stops, check the workflow status and original files before retrying. The server accepts the new reports together only after every check passes. Existing reports are preserved. A timeout does not prove that Lyzr stopped running.
+
+### Hosted workflow
+
+The private Studio workflow **Tarnfield · Synthetic submission review v1** uses the existing GPT-6 Sol agent IDs. The pilot executes the saved draft in [test mode](https://docs.lyzr.ai/enterprise/api/superflow/executions/execute). It has no schedule, public trigger, approval, delivery or decision node. It is not deployed as a live version.
+
+- The server checks the saved graph against `lib/server/superflow-graph.ts` before starting. Canvas movement is allowed. Changed agent IDs, connections, code or prompts block execution.
+- The switch starts at the first missing report. Document Intelligence must match the tagged facts, document classifications and expected property flags derived from the originals. The brief must select supported topics, sources, comparison and follow-ups. Each check releases only the prepared message for the next agent. The broker receives supported requests and wording choices.
+- The backend verifies the execution ID and trigger input and replays the individual validators on actual model outputs. It checks the current revision and staff access before storing linked reports with run IDs, input digests and a shared execution ID. A changed review cannot inherit a late result.
+- This workflow targets the supported synthetic templates. Extra concerns or incomplete extraction can stop it. Inspect the evidence manually and use individual agents when needed. Staff credentials, private object keys, verification reasons and decision authority remain in Tarnfield.
+
+### Configuration and checks
+
+Keep `LYZR_SUPERFLOW_ID` in the ignored server environment alongside the existing Lyzr key, agent IDs and model settings. To recreate the graph in another authorized workspace, generate it using `graph({ document, brief, broker })` with that workspace's three managed agent IDs, [validate the graph](https://docs.lyzr.ai/enterprise/api/superflow/workflows/validate), then [create a private workflow](https://docs.lyzr.ai/enterprise/api/superflow/workflows/create) with `flow_name` and `flow_data`. Store only the returned flow ID as the additional setting. Never embed API keys in the graph.
+
+Run `node --test tests/superflow.test.mjs` for offline checks. For a live check without saving records in Neon, use `npm run lyzr:superflow` for Birchway or `npm run lyzr:superflow -- --cedar` for Cedar. Each starts a fresh hosted run with the synthetic source files.
 
 ## Phase 3 · Neon shared inbox
 

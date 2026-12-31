@@ -113,8 +113,8 @@ function eligible(brief: BriefReport, packet: Packet, review: ReviewResult) {
 }
 
 export function prepareBroker(
-  read: AgentRun,
-  brief: AgentRun<BriefReport>,
+  read: Pick<AgentRun, "runId" | "version" | "report">,
+  brief: Pick<AgentRun<BriefReport>, "runId" | "version" | "report">,
   packet: Packet,
   docs: SourceDocument[],
   review: ReviewResult

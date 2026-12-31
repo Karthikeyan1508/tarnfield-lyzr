@@ -112,7 +112,13 @@ function Evidence({ run }: { run: AgentRun }) {
   )
 }
 
-export function DocumentRead({ reviewId }: { reviewId: string }) {
+export function DocumentRead({
+  reviewId,
+  onChange,
+}: {
+  reviewId: string
+  onChange: () => void
+}) {
   const [state, setState] = useState<AgentState>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -134,6 +140,7 @@ export function DocumentRead({ reviewId }: { reviewId: string }) {
     setError("")
     try {
       setState(await documentRead(reviewId, start))
+      onChange()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not open this review.")
     } finally {

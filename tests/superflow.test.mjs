@@ -1,0 +1,281 @@
+import { test, after, mock } from "node:test"
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { runInNewContext } from "node:vm"
+import { db, seed, staff, demo } from "./helpers/inbox.mjs"
+import { brokerExample } from "../scripts/broker-example.mjs"
+import { nodeNames, stages } from "../lib/server/superflow-graph.ts"
+import { prepareFlow } from "../lib/server/superflow-plan.ts"
+import { flowConfig, executeFlow } from "../lib/server/superflow.ts"
+
+mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T18:00:00Z") })
+const { startFlow, flowStatus } =
+  await import("../lib/server/superflow-runs.ts")
+const { loadAgentState } = await import("../lib/server/document-runs.ts")
+const { loadBriefState } = await import("../lib/server/brief-runs.ts")
+const { loadBrokerState } = await import("../lib/server/broker-runs.ts")
+const { correctEvidence } = await import("../lib/server/follow-up.ts")
+const [birch, cedar] = await seed(0)
+after(() => db.close())
+Object.assign(process.env, {
+  LYZR_API_KEY: "fixture-key",
+  LYZR_SUPERFLOW_ID: "wf_test",
+})
+for (const stage of stages) {
+  process.env["LYZR_" + stage.toUpperCase() + "_AGENT_ID"] = "fixture-" + stage
+  process.env["LYZR_" + stage.toUpperCase() + "_MODEL"] = "gpt-6-sol"
+}
+const config = flowConfig()
+const example = await brokerExample(false)
+const plan = prepareFlow(example.packet, example.docs, example.review)
+const nodes = Object.fromEntries(config.graph.nodes.map((n) => [n.id, n]))
+function answer(input) {
+  const brief = JSON.parse(input.brief ?? '{"topics":[]}')
+  const evidence = JSON.parse(input.broker).evidence
+  const sections = brief.topics
+    .filter((s) => s.required)
+    .map(({ topic, sourceIds }) => ({ topic, sourceIds }))
+  if (brief.propertyConflict)
+    sections.sort(
+      (a, b) => Number(b.topic === "property") - Number(a.topic === "property")
+    )
+  return {
+    document: input.expected,
+    brief: {
+      sections,
+      followUps: input.checks,
+      propertyComparison: input.comparison,
+    },
+    broker: evidence.length
+      ? {
+          outcome: "draft",
+          subject: "Property value confirmation",
+          requests: evidence.map((e) => ({
+            topic: e.topic,
+            sourceIds: e.sourceIds,
+            sentence: e.alternatives[0],
+          })),
+        }
+      : { outcome: "no_draft", subject: "", requests: [] },
+  }
+}
+function service({
+  change = () => {},
+  onStart = () => {},
+  graph = config.graph,
+  execution = "exec_test",
+} = {}) {
+  let input
+  return async (url, options) => {
+    assert.equal(options.headers["x-api-key"], "fixture-key")
+    const base = "https://inference.studio.lyzr.ai/api/"
+    if (url === base + "workflows/wf_test")
+      return Response.json({ flow_id: "wf_test", flow_data: graph })
+    if (url === base + "workflows/execute") {
+      const body = JSON.parse(options.body)
+      assert.equal(body.workflow_id, "wf_test")
+      assert.equal(body.environment, "test")
+      assert.doesNotMatch(
+        options.body,
+        /fixture-key|reviewId|staff|actorId|agent_id|object_key|claimant|@summit|\.pdf|\.xlsx|HOLD|SENIOR_REVIEW/
+      )
+      input = body.input[0]
+      await onStart(input)
+      return Response.json({ execution_id: "exec_test", status: "running" })
+    }
+    assert.equal(url, base + "executions/exec_test")
+    const outputs = answer(structuredClone(input))
+    change(outputs)
+    const data = { Start: { 0: [input] } }
+    for (const stage of stages.slice(stages.indexOf(input.start.slice(4)))) {
+      data[nodeNames[stage]] = {
+        0: [{ status: "completed", output: outputs[stage] }],
+      }
+    }
+    return Response.json({
+      execution_id: execution,
+      status: "success",
+      node_outputs: data,
+    })
+  }
+}
+test("the graph has three managed agents, no delivery tools and checked transitions", () => {
+  assert.equal(config.graph.nodes.length, 7)
+  for (const stage of stages) {
+    assert.equal(nodes[stage].parameters.agent_id, "fixture-" + stage)
+    assert.equal(nodes[stage].type, "lyzr-nodes-base.lyzr.agent")
+  }
+  assert.doesNotMatch(
+    JSON.stringify(config.graph),
+    /fixture-key|httpRequest|decision|approval/i
+  )
+  const input = plan.input,
+    answerData = answer(input)
+  const gate = (id, output) =>
+    runInNewContext(
+      nodes[id].parameters.jsCode,
+      { $json: { ...input, output } },
+      { timeout: 1000 }
+    )[0]
+  assert.equal(gate("read-check", answerData.document).brief, input.brief)
+  assert.equal(gate("brief-check", answerData.brief).broker, input.broker)
+  const wrong = structuredClone(answerData)
+  wrong.document.facts[0].sourceId = "wrong"
+  wrong.brief.sections[0].sourceIds = []
+  assert.throws(() => gate("read-check", wrong.document), /Evidence/)
+  assert.throws(() => gate("brief-check", wrong.brief), /Evidence/)
+})
+test("reject graph edits, unrelated execution results and changed citations", async () => {
+  const edited = structuredClone(config.graph)
+  edited.nodes[2].parameters.agent_id = "wrong"
+  await assert.rejects(
+    executeFlow(config, plan, service({ graph: edited })),
+    /graph_changed/
+  )
+  await assert.rejects(
+    executeFlow(config, plan, service({ execution: "other" })),
+    /invalid_output/
+  )
+  await assert.rejects(
+    executeFlow(
+      config,
+      plan,
+      service({ change: (o) => (o.document.facts[0].sourceId = "wrong") })
+    ),
+    /invalid_output/
+  )
+  await assert.rejects(
+    executeFlow(
+      config,
+      plan,
+      service({ change: (o) => (o.brief.followUps = []) })
+    ),
+    /invalid_output/
+  )
+  await assert.rejects(
+    executeFlow(
+      config,
+      plan,
+      service({
+        change: (o) => (o.broker.requests[0].sentence = "Send a quote."),
+      })
+    ),
+    /invalid_output/
+  )
+  for (const [code, error] of [
+    [401, "credentials"],
+    [429, "rate_limited"],
+    [500, "unavailable"],
+  ])
+    await assert.rejects(
+      executeFlow(
+        config,
+        plan,
+        async () => new Response(null, { status: code })
+      ),
+      new RegExp(error)
+    )
+})
+test("only assistants can start the flow; failed validation saves no partial reports", async () => {
+  for (const role of ["underwriter", "senior", "cuo", "compliance"])
+    await assert.rejects(
+      startFlow(birch.reviewId, { ...staff, role }, service()),
+      /Only assistants/
+    )
+  await assert.rejects(
+    startFlow(
+      birch.reviewId,
+      staff,
+      service({ change: (o) => (o.broker.requests = []) })
+    ),
+    /source or format/
+  )
+  const state = await flowStatus(birch.reviewId, staff)
+  assert.equal(state.failed, true)
+  assert.equal(state.completed, 0)
+  assert.equal(state.pending, false)
+})
+test("Birchway retry commits three linked reports once and serves the existing results on repeat", async () => {
+  const id = birch.reviewId
+  let calls = 0
+  const send = service({
+    onStart: async () => {
+      calls++
+      const duplicate = await startFlow(id, staff, service())
+      assert.equal(duplicate.pending, true)
+    },
+  })
+  assert.equal((await startFlow(id, staff, send)).completed, 3)
+  assert.equal((await startFlow(id, staff, send)).completed, 3)
+  assert.equal(calls, 1)
+  const doc = (await loadAgentState(id, staff)).last
+  const brief = (await loadBriefState(id, staff)).last
+  const broker = (await loadBrokerState(id, staff)).last
+  assert.equal(brief.report.documentRunId, doc.runId)
+  assert.equal(broker.report.briefRunId, brief.runId)
+  assert.match(broker.report.draft.body, /10,800,000/)
+  const events = await db.query(
+    "select detail from tarnfield.audit_events where review_id=$1 and detail->>'executionId'='exec_test'",
+    [id]
+  )
+  assert.equal(events.rows.length, 3)
+  assert.equal(new Set(events.rows.map((e) => e.detail.flowRunId)).size, 1)
+})
+test("Cedar reuses a prior read and has no broker draft or automated action", async () => {
+  const { run } = await brokerExample(true)
+  await db.query(
+    "insert into tarnfield.audit_events(review_id,actor_id,event,detail) values ($1,$2,'document_agent_completed',$3)",
+    [cedar.reviewId, staff.id, JSON.stringify({ ...run, runId: randomUUID() })]
+  )
+  const send = service({
+    onStart: (input) => {
+      assert.equal(input.start, "run-brief")
+      assert.equal(input.document, undefined)
+    },
+  })
+  assert.equal((await startFlow(cedar.reviewId, staff, send)).completed, 3)
+  assert.equal(
+    (await loadBrokerState(cedar.reviewId, staff)).last.report.draft,
+    null
+  )
+  for (const table of ["broker_messages", "decisions"])
+    assert.equal(
+      (await db.query("select * from tarnfield." + table)).rows.length,
+      0
+    )
+})
+test("a new correction supersedes results still in flight", async () => {
+  const data = new FormData()
+  data.set("reviewId", birch.reviewId)
+  data.set(
+    "file",
+    new File([await demo("replies/TF-1047/confirmation.txt")], "reply.txt")
+  )
+  data.set("reason", "Synthetic confirmation")
+  async function save() {
+    data.set("token", (await correctEvidence(data, staff, false)).token)
+    return (await correctEvidence(data, staff, true)).remote.reviewId
+  }
+  const id = await save()
+  let current
+  const reissued = new File(
+    [await demo("intake/loss-runs.pdf"), "\n% reissued"],
+    "loss-runs.pdf"
+  )
+  data.set("reviewId", id)
+  data.set("file", reissued)
+  await assert.rejects(
+    startFlow(
+      id,
+      staff,
+      service({
+        onStart: async () => {
+          current = await save()
+        },
+      })
+    ),
+    /changed during/
+  )
+  assert.equal((await flowStatus(current, staff)).completed, 0)
+  assert.equal((await loadAgentState(id, staff)).last, null)
+})

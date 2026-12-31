@@ -1,3 +1,26 @@
+Tarnfield | Lyzr SuperFlow orchestration
+
+2026-12-31 UTC | Saved private draft | Synthetic submissions only
+PASS Lyzr validated the seven-node graph with zero issues. Simulated nodes
+     verified all three switch routes. Saved the graph and checked its
+     configuration against the three existing managed agent IDs.
+PASS Live saved-workflow checks in test mode used the original fixtures.
+     Birchway returned 13 facts, 5 brief sections and a draft citing D1.12
+     ($8.4M) and D4.S1.F10 ($10.8M). Cedar returned 13 facts, 5 sections,
+     equal totals, zero claims and no broker draft. Neither check wrote to Neon.
+PASS 141 tests, TypeScript, ESLint and production build. Isolated database
+     checks exercised failed validation, retry, duplicate reservations, linked
+     results, reuse of a prior read and a mid-run revision change.
+PASS The authenticated shared assistant session reused both existing sets
+     of reports. The underwriter could read the results and was denied access
+     to workflow controls. Eight original documents and six cached reports
+     checked. Shared counts unchanged at 2 reviews, 32 audit events,
+     0 approved messages and 0 decisions.
+PASS Chrome exercised the built UI and real workspace route with simulated
+     Lyzr responses and disposable storage. Verified both sets of three
+     reports, Birchway's unsent draft, Cedar's no-draft state and reload.
+     No live deployment, email, underwriting action or staff changes.
+
 Tarnfield | Human underwriting decisions
 
 2026-12-31 UTC

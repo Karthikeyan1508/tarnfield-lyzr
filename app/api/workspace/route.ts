@@ -8,6 +8,7 @@ import {
   IntakeFailure,
 } from "@/lib/server/workspace"
 
+import { flowStatus, startFlow } from "@/lib/server/superflow-runs"
 import { loadAgentState, startRead } from "@/lib/server/document-runs"
 
 import { loadBriefState, startBrief } from "@/lib/server/brief-runs"
@@ -75,6 +76,16 @@ export async function POST(req: NextRequest) {
           maxAge: 28800,
         })
       return res
+    }
+    if (op === "superflow-status" || op === "superflow-run") {
+      if (staff.role !== "assistant")
+        return json({ error: "Only assistants can use SuperFlow." }, 403)
+      const id = await req.text()
+      return json(
+        op === "superflow-run"
+          ? await startFlow(id, staff)
+          : await flowStatus(id, staff)
+      )
     }
     if (op === "document-status")
       return json(await loadAgentState(await req.text(), staff))

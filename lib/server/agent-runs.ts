@@ -18,6 +18,10 @@ type Definition<T> = {
   ) => { message: string; validate: (raw: unknown) => T }
 }
 export const errors: Record<string, string> = {
+  graph_changed:
+    "The saved SuperFlow differs from the reviewed graph. Check the workflow in Studio.",
+  flow_failed:
+    "SuperFlow stopped before all checks passed. No new reports were saved. Review the source files or use the individual steps.",
   not_configured: "Connect this Lyzr agent on the server first.",
   unavailable:
     "The agent could not finish. Check the connection and try again.",
@@ -82,6 +86,35 @@ export const reservationSQL = (
  and not exists(select from tarnfield.audit_events f where f.review_id=r.id and f.event='${kind}_agent_failed' and f.detail->>'runId'=a.detail->>'runId'))))
  returning id`
 
+export async function readReview(reviewId: string) {
+  const rows = await database().query(
+    `select r.packet,r.result,d.id,d.sha256
+ from tarnfield.reviews r join tarnfield.documents d on d.submission_id=r.submission_id
+ where r.id=$1`,
+    [reviewId]
+  )
+  const packet = rows[0]?.packet as Packet
+  if (!packet || !packet.attachments.length) throw new AgentError("unreadable")
+  const files = await Promise.all(
+    [...packet.attachments]
+      .sort((a, b) => a.filename.localeCompare(b.filename))
+      .map(async (attachment) => {
+        const row = rows.find((d) => d.sha256 === attachment.hash)
+        const bytes = row ? await download(row.id) : null
+        if (
+          !bytes ||
+          createHash("sha256").update(bytes).digest("hex") !== attachment.hash
+        )
+          throw new AgentError("unreadable")
+        return new File([new Uint8Array(bytes)], attachment.filename)
+      })
+  )
+  const docs = await readSources(files)
+
+  if (!docs.some((d) => d.sources.length)) throw new AgentError("unreadable")
+  return { packet, docs, review: rows[0].result as ReviewResult }
+}
+
 export async function runOnce<T>(
   agent: Definition<T>,
   reviewId: string,
@@ -122,33 +155,8 @@ export async function runOnce<T>(
     )
   let report, inputDigest
   try {
-    const rows = await database().query(
-      `select r.packet,r.result,d.id,d.sha256
- from tarnfield.reviews r join tarnfield.documents d on d.submission_id=r.submission_id
- where r.id=$1`,
-      [reviewId]
-    )
-    const packet = rows[0]?.packet as Packet
-    if (!packet || !packet.attachments.length)
-      throw new AgentError("unreadable")
-    const files = await Promise.all(
-      [...packet.attachments]
-        .sort((a, b) => a.filename.localeCompare(b.filename))
-        .map(async (attachment) => {
-          const row = rows.find((d) => d.sha256 === attachment.hash)
-          const bytes = row ? await download(row.id) : null
-          if (
-            !bytes ||
-            createHash("sha256").update(bytes).digest("hex") !== attachment.hash
-          )
-            throw new AgentError("unreadable")
-          return new File([new Uint8Array(bytes)], attachment.filename)
-        })
-    )
-    const docs = await readSources(files)
-
-    if (!docs.some((d) => d.sources.length)) throw new AgentError("unreadable")
-    const input = agent.prepare(packet, docs, rows[0].result as ReviewResult)
+    const { packet, docs, review } = await readReview(reviewId)
+    const input = agent.prepare(packet, docs, review)
     inputDigest = createHash("sha256").update(input.message).digest("hex")
     report = input.validate(await infer(input.message, runId, config))
   } catch (e) {
