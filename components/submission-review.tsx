@@ -11,7 +11,7 @@ import {
   Mail,
   MailOpen,
 } from "lucide-react"
-import { DocumentRead } from "@/components/document-read"
+import { ReviewAgents } from "@/components/review-agents"
 import { CaseStatus } from "@/components/case-labels"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -387,7 +387,7 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
         </TabsContent>
         {file.imported?.remote && (
           <TabsContent value="agent" className="overflow-y-auto p-5 sm:p-6">
-            <DocumentRead reviewId={file.imported.remote.reviewId} />
+            <ReviewAgents reviewId={file.imported.remote.reviewId} />
           </TabsContent>
         )}
         <TabsContent value="files" className="overflow-y-auto p-5 sm:p-6">

@@ -18,7 +18,7 @@ Fill in these values. You can copy the right-hand column directly.
 | Description | Reads commercial property and general liability submissions and returns source-linked candidate facts for an assistant. |
 | Role | Commercial insurance submission analyst specializing in commercial property and general liability evidence. |
 | Goal | Extract verifiable facts, preserve conflicting values and flag unclear evidence for a human assistant. |
-| Model | Start with GPT-4o Mini if available with structured output. Otherwise select an available model supporting strict JSON Schema. |
+| Model | Use `gpt-6-sol` to reproduce the current synthetic tests. |
 | Temperature | 0 if supported. Otherwise keep the model default. |
 | Output budget | 2,000 tokens or more if the control is available. |
 | Memory | Off. Each submission has its own evidence and session. |
@@ -104,7 +104,7 @@ Each check sends one synthetic request in a fresh Lyzr session and may use credi
 
 ## Step 7 · Run from the shared inbox
 
-The full workflow needs the existing Neon settings and an authorized assistant. See the repository README for setup. In your configured workspace use **npm run dev**, sign in, open the saved Birchway case and choose **Agent → Run document read**. The static preview and sample-only mode have no access to private server keys. In an empty database, import the sample packet into the shared inbox first.
+The full workflow needs the existing Neon settings and an authorized assistant. See the repository README for setup. In your configured workspace use **npm run dev**, sign in, open the saved Birchway case and choose **Agent → 1 · Documents → Run document read**. The static preview and sample-only mode have no access to private server keys. In an empty database, import the sample packet into the shared inbox first.
 
 A match means the agent cited text present in the source, its document type agrees with the parser and the normalized value matches a saved field. It does not certify the field's semantic meaning. Compare each new or disputed value against the file in **Files**. Total incurred is an example of a new candidate that needs review. No proposal overwrites the submission.
 
@@ -117,7 +117,8 @@ For a read-only server check after **npm run build**, run **npm run lyzr:preflig
 | lib/server/sources.ts | Converts up to five pages per PDF, spreadsheet cells and text lines into labeled evidence. Removes email addresses from text. Flags truncation. |
 | lib/agents/document.ts | Defines the output schema and display labels. |
 | lib/server/document-agent.ts | Sends the v3 request and validates document IDs, quoted text, numeric boundaries and proposed fields. |
-| lib/server/document-runs.ts | Checks permissions, loads the original documents, reserves a run to limit duplicate spending and records run details in Neon. |
+| lib/server/document-runs.ts | Connects Agent 1 to the shared run lifecycle. |
+| lib/server/agent-runs.ts | Checks permissions, loads the original documents, reserves a run to limit duplicate spending and records run details in Neon. |
 | components/document-read.tsx | Renders results, warnings and source locations using the existing shadcn components. |
 | scripts/check-document-agent.mjs | Generates the Studio test payloads and provides the isolated live check. |
 | tests/document-agent.test.mjs | Tests the contract with simulated responses and local PostgreSQL. |

@@ -10,6 +10,8 @@ import {
 
 import { loadAgentState, startRead } from "@/lib/server/document-runs"
 
+import { loadBriefState, startBrief } from "@/lib/server/brief-runs"
+
 export const runtime = "nodejs"
 const cookie = "tarnfield_access"
 const headers = { "Cache-Control": "private, no-store" }
@@ -71,6 +73,13 @@ export async function POST(req: NextRequest) {
           403
         )
       return json(await startRead(await req.text(), staff))
+    }
+    if (op === "brief-status")
+      return json(await loadBriefState(await req.text(), staff))
+    if (op === "brief-create") {
+      if (staff.role !== "assistant")
+        return json({ error: "An assistant must prepare the brief." }, 403)
+      return json(await startBrief(await req.text(), staff))
     }
     if (op === "download") {
       const bytes = await download(await req.text())

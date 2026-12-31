@@ -8,6 +8,8 @@ import { outputSchema, version } from "../lib/agents/document.ts"
 import { readPacket } from "../lib/intake/reader.ts"
 import { readSources, agentMessage } from "../lib/server/sources.ts"
 import { runDocumentAgent, verifyOutput } from "../lib/server/document-agent.ts"
+import { loadRun, reservationSQL } from "../lib/server/agent-runs.ts"
+import { briefVersion } from "../lib/agents/brief.ts"
 import { reserveSQL, startRead } from "../lib/server/document-runs.ts"
 import { guide } from "../reference/appetite.ts"
 import { assess } from "../lib/submissions.ts"
@@ -408,6 +410,42 @@ test("Postgres reservations block concurrent reads, allow retry after a failed r
     assert.equal(await reserve("two"), 1)
     await event("document_agent_completed", "two")
     assert.equal(await reserve("three"), 0)
+    const state = (kind) =>
+      loadRun(
+        {
+          kind,
+          version: kind === "brief" ? briefVersion : version,
+          config: null,
+        },
+        review,
+        { role: "assistant" },
+        { query: async (...args) => (await db.query(...args)).rows }
+      )
+    assert.equal((await state("document")).last.runId, "two")
+    assert.equal((await state("brief")).last, null)
+    const reserveBrief = async () =>
+      (
+        await db.query(reservationSQL("brief"), [
+          review,
+          reviewer,
+          JSON.stringify({ version: briefVersion, runId: "brief" }),
+          briefVersion,
+        ])
+      ).rows.length
+    assert.equal(await reserveBrief(), 1)
+    assert.equal((await state("brief")).pending, true)
+    assert.equal(await reserveBrief(), 0)
+    await db.query(
+      "insert into tarnfield.audit_events(review_id,actor_id,event,detail) values($1,$2,'brief_agent_completed',$3)",
+      [
+        review,
+        reviewer,
+        JSON.stringify({ version: briefVersion, runId: "brief" }),
+      ]
+    )
+    assert.equal((await state("brief")).last.runId, "brief")
+    assert.equal((await state("document")).last.runId, "two")
+    assert.equal(await reserveBrief(), 0)
     assert.equal(
       (await db.query("select * from tarnfield.decisions")).rows.length,
       0

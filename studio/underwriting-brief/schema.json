@@ -1,0 +1,64 @@
+{
+  "name": "tarnfield_underwriting_brief",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "sections": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string",
+              "enum": [
+                "request",
+                "property",
+                "liability",
+                "loss",
+                "construction",
+                "revenue"
+              ]
+            },
+            "sourceIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "topic",
+            "sourceIds"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "propertyComparison": {
+        "type": "string",
+        "enum": [
+          "different",
+          "equal",
+          "unconfirmed"
+        ]
+      },
+      "followUps": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "enum": [
+            "reconcile_property",
+            "verify_candidates",
+            "review_gaps"
+          ]
+        }
+      }
+    },
+    "required": [
+      "sections",
+      "propertyComparison",
+      "followUps"
+    ],
+    "additionalProperties": false
+  }
+}

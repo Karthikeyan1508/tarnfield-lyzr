@@ -32,18 +32,26 @@ Open [http://localhost:3000](http://localhost:3000) or the address that Next.js 
 
 ## Phase 4 · Document Intelligence Agent
 
-[Open the Lyzr Studio guide](studio/document-intelligence/SETUP.md). It includes exact builder settings, two sample messages, expected readings, troubleshooting and a file-by-file explanation. This is the first agent. It supports human evidence review. The underwriting brief and broker communication agents are subsequent steps.
+[Open the Lyzr Studio guide](studio/document-intelligence/SETUP.md). It includes exact builder settings, two sample messages, expected readings, troubleshooting and a file-by-file explanation. This is the first agent. It supports human evidence review. Agent 2 uses the validated first read to prepare the underwriting brief.
 
 1. Set up one private agent with [instructions.txt](studio/document-intelligence/instructions.txt). In **Structured Output (JSON)**, paste the entire [schema.json](studio/document-intelligence/schema.json), including `name`, `strict` and `schema`. Choose **Validate** and then **Save Changes**. Run `birchway.json` and `cedar.json` as test messages in separate Studio sessions.
 2. Set `LYZR_API_KEY` and `LYZR_DOCUMENT_AGENT_ID` in the server environment. Set `LYZR_DOCUMENT_MODEL` to the selected model name for audit. Keep API keys out of Git, shared files and browser bundles.
 3. Run `npm run lyzr:check` for Birchway and `npm run lyzr:check -- --cedar` for Cedar. Each command sends one synthetic request in a fresh Lyzr session and may use credits. Birchway must flag both conflicting totals. Cedar must preserve zero claims and return no conflicts. Neither command touches Neon. Regular tests simulate provider responses.
-4. With the server and Neon configured, sign in as an assistant, open a submission in the shared inbox and select **Agent → Run document read**. Only the clicked action starts a model run. Each new run receives an isolated session and no direct email, database or decision tools. Private originals are read from Neon and normalized text and cell values are sent to the agent.
+4. With the server and Neon configured, sign in as an assistant, open a submission in the shared inbox and select **Agent → 1 · Documents → Run document read**. Only the clicked action starts a model run. Each new run receives an isolated session and no direct email, database or decision tools. Private originals are read from Neon and normalized text and cell values are sent to the agent.
 5. Check the cited results against the originals. An agent finding remains a candidate. The rules engine, the existing review and the decision controls remain independent. An unreadable image still requires OCR or manual review.
 6. For a read-only integration check, run `npm run build` and `npm run lyzr:preflight`. This check requires a saved Birchway sample and the assistant key. It reads the four original documents through the running Next.js app without calling the Lyzr endpoint.
 
-Agent 1 (`document-v4`) tags recognized PDF values and cites workbook cells by document, sheet and address. Both synthetic schedules use `D4.S1.F10` for the printed grand total. The server verifies the exact quoted value at its source and checks conflict flags by comparing the printed dollar amounts. The live checks cover all 13 fields in both cases.
+Agent 1 (`document-v5`) tags recognized PDF values and cites workbook cells by document, sheet and address. Both synthetic schedules use `D4.S1.F10` for the printed grand total. The server verifies the exact quoted value at its source and checks conflict flags by comparing the printed dollar amounts. The live checks cover all 13 fields in both cases.
 
 The existing audit_events table stores starts, validated results and failures. A successful run is reused for its review and version. A lock protects concurrent starts for five minutes. When updating the prompt, model or schema, bump the document version, regenerate the samples with `npm run lyzr:examples`, and test before deploying.
+
+## Phase 4 · Underwriting Brief Agent
+
+[Agent 2 setup and checks](studio/underwriting-brief/SETUP.md) explains the second Lyzr agent. Both agents were tested with `gpt-6-sol`. Set `LYZR_BRIEF_AGENT_ID` and `LYZR_BRIEF_MODEL` alongside the existing private Lyzr settings. Use a separate agent ID for each role.
+
+After a saved document read, open **Agent → 2 · Brief → Prepare brief**. Lyzr prioritizes the evidence and identifies outstanding checks. Tarnfield verifies all citations and renders the brief from the matched values. Unverified readings stay in the assistant checklist. The original finding and human decision controls stay independent.
+
+Run `npm run lyzr:brief` and `npm run lyzr:brief -- --cedar` for isolated synthetic checks. Each uses one live Lyzr request and leaves Neon untouched.
 
 The latest verification in [phase-4-checks.txt](docs/phase-4-checks.txt) distinguishes local contract tests, live Neon reads and Lyzr readiness. A configured key alone does not establish a successful agent run.
 
@@ -187,6 +195,6 @@ For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and s
 
 ## Next engineering steps
 
-1. Add a Lyzr agent that produces an evidence-backed brief and flags unsupported claims. Validate all returned citations against the saved review.
+1. Add the broker communication agent for draft correspondence based on unresolved evidence.
 2. Add a human approval screen for broker correspondence, a corrected evidence workflow and a separate human underwriting decision screen.
 3. Test a hosted server deployment with the intended reviewers, then record the client presentation.

@@ -16,6 +16,8 @@
     "test:services": "node --use-env-proxy scripts/test-services.mjs",
     "lyzr:check": "node --use-env-proxy scripts/check-document-agent.mjs --live",
     "lyzr:examples": "node scripts/check-document-agent.mjs --export",
+    "lyzr:brief:examples": "node scripts/check-brief.mjs --export",
+    "lyzr:brief": "node --use-env-proxy scripts/check-brief.mjs --live",
     "lyzr:preflight": "node --use-env-proxy scripts/verify-agent-access.mjs"
   },
   "dependencies": {

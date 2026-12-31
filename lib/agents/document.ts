@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-export const version = "document-v4"
+export const version = "document-v5"
 export const labels = {
   legal_name: "Applicant",
   operation: "Operations",
@@ -58,18 +58,18 @@ export type DocumentReport = {
   concerns: (Output["concerns"][number] & Citation)[]
   warnings: string[]
 }
-export type AgentRun = {
+export type AgentRun<Report = DocumentReport> = {
   version: string
   runId: string
   at: string
   actor: string
   model: string
-  report: DocumentReport
+  report: Report
 }
-export type AgentState = {
+export type AgentState<Report = DocumentReport> = {
   configured: boolean
   canRun: boolean
-  last: AgentRun | null
+  last: AgentRun<Report> | null
   failed: boolean
   pending: boolean
 }

@@ -1,3 +1,32 @@
+Tarnfield | Phase 4.2 | Underwriting brief
+
+2026-12-31 UTC | document-v5 and brief-v1-document-v5 | GPT-6 Sol
+PASS All 103 offline tests, type checking, lint, formatting and production build.
+PASS Both agents used gpt-6-sol in the Lyzr traces and Neon audit labels.
+     Two starts and two completions per agent, no failures for these versions.
+     All four request digests matched the corresponding synthetic examples.
+PASS Both document reads cited 13 fields. Each five-section brief cited all
+     required topics and included construction as the optional context.
+PASS Birchway IN-1 kept HOLD. The brief led with $8,400,000 at D1.12 and
+     $10,800,000 at D4.S1.F10. Reconcile both figures and verify $18,000.
+PASS Cedar IN-2 kept STANDARD_REVIEW. Both $10,000,000 citations agreed.
+     The brief preserved zero claims, $2,000,000 GL and a $0 manual check.
+PASS Anonymous access returned 401. A fresh assistant login reloaded all four
+     reports and verified them against the eight originals without inference.
+     Two submissions, two reviews, eight documents, no decisions or messages.
+PASS Chrome used the built UI with synthetic API fixtures on loopback.
+     Checked the saved Birchway brief and Cedar's Prepare brief action.
+     Cedar screenshot capture timed out. Rendered text and width were checked.
+     Live inbox testing used the authenticated application client separately.
+
+Changeover history | brief-v1-document-v4
+The first Birchway attempt failed validation. Studio redacted the response.
+An isolated replay returned two optional topics. The server now checks every
+citation before keeping the first optional topic. The retry and Cedar passed.
+During the model change, Lyzr traces for the two completions at 18:56 and
+18:57 UTC showed gpt-6-sol while Neon recorded the old gpt-5.4-mini label.
+Those events are preserved. The current versions above supersede both runs.
+
 Tarnfield | Phase 4.1 | Document intelligence
 
 2026-12-31 UTC | document-v4 | Agent 1 citations on both synthetic cases

@@ -14,14 +14,8 @@ import {
   type SourceDocument,
 } from "./sources.ts"
 
-export const endpoint = "https://agent-prod.studio.lyzr.ai/v3/inference/chat/"
-export class AgentError extends Error {
-  code: string
-  constructor(code: string) {
-    super(code)
-    this.code = code
-  }
-}
+import { AgentError, infer } from "./lyzr.ts"
+export { AgentError, endpoint } from "./lyzr.ts"
 function check(test: unknown): asserts test {
   if (!test) throw new AgentError("invalid_output")
 }
@@ -240,42 +234,6 @@ export async function runDocumentAgent(
 ) {
   if (!config) throw new AgentError("not_configured")
   if (!docs.some((d) => d.sources.length)) throw new AgentError("unreadable")
-  let response: Response
-  try {
-    response = await send(endpoint, {
-      method: "POST",
-      cache: "no-store",
-      redirect: "error",
-      signal: AbortSignal.timeout(45000),
-      headers: { "content-type": "application/json", "x-api-key": config.key },
-      body: JSON.stringify({
-        agent_id: config.id,
-        user_id: "tarnfield-" + runId + "@example.com",
-        session_id: runId,
-        message: agentMessage(docs),
-      }),
-    })
-  } catch {
-    throw new AgentError("unavailable")
-  }
-  if (!response.ok)
-    throw new AgentError(
-      [401, 403].includes(response.status)
-        ? "credentials"
-        : response.status === 429
-          ? "rate_limited"
-          : "unavailable"
-    )
-  try {
-    const raw = await response.text()
-    check(raw.length < 128000)
-    const body = JSON.parse(raw)
-    const data =
-      typeof body.response === "string"
-        ? JSON.parse(body.response)
-        : body.response
-    return verifyOutput(data, docs, packet)
-  } catch {
-    throw new AgentError("invalid_output")
-  }
+  const data = await infer(agentMessage(docs), runId, config, send)
+  return verifyOutput(data, docs, packet)
 }
