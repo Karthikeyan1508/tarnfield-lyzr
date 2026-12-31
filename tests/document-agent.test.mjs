@@ -138,6 +138,10 @@ for (const [name, mutate] of [
   ["invented amount", (x) => (x.facts[0].verbatim = "$8,900,000")],
   ["partial numeric match", (x) => (x.facts[1].verbatim = "1080")],
   ["wrong sheet cell", (x) => (x.facts[1].sourceId = "D4.28")],
+  [
+    "correct schedule total cited to the column header",
+    (x) => (x.facts[1].sourceId = "D4.10"),
+  ],
   ["duplicate field reference", (x) => x.facts.push(x.facts[0])],
   ["missing document", (x) => x.documents.pop()],
   ["duplicate classification", (x) => (x.documents[2].id = "D1")],

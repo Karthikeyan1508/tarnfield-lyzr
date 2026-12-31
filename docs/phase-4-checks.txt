@@ -1,5 +1,24 @@
 Tarnfield | Phase 4.1 | Document intelligence
 
+2026-12-31 UTC | document-v3 | Permanent shared inbox with live Lyzr
+Tested the running Next.js app using the authenticated workspace client.
+Both production reviews were at revision 1 with no prior agent runs. All eight
+original documents and both generated messages matched the synthetic fixtures.
+
+Birchway IN-1 completed on attempt 3. The app rejected the first two responses
+as invalid_output. The second Lyzr trace cited 10800000 at D4.10, the column
+header. The accepted response cited Locations!F10 (D4.29) and flagged that
+$10,800,000 total and the $8,400,000 application total (D1.12). HOLD remained.
+Cedar IN-2 completed on attempt 1. Both $10,000,000 totals matched, with zero
+claims, a $2,000,000 GL limit and no conflicts. STANDARD_REVIEW remained.
+
+PASS A new login loaded both saved reports without further inference. Each
+     report had 13 cited facts. Twelve matched saved fields. Incurred losses
+     remained a candidate for manual review ($18,000 for Birchway, $0 for Cedar).
+PASS Neon recorded four starts, two rejections and two completions. Each
+     case had one completed report. No new submissions, revisions, decisions
+     or broker messages. Both credential files were unchanged.
+
 2026-12-31 UTC | document-v3 | Chrome and local production access
 The original Open shared inbox button did not submit the form on click.
 Pressing Enter worked. Setting type="submit" on the shadcn Button fixed the click.
