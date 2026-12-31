@@ -37,6 +37,8 @@ import {
   type Imported,
   type Packet,
 } from "@/lib/intake/model"
+import { saveSubmission } from "@/lib/workspace-client"
+import { easternDay } from "@/reference/appetite"
 import { cn } from "@/lib/utils"
 
 function FilePicker({
@@ -162,15 +164,20 @@ function FilePicker({
 }
 
 function Preview({
+  connected,
   packet,
   manualName,
   rename,
 }: {
+  connected: boolean
   packet: Packet
   manualName: string
   rename: (name: string) => void
 }) {
-  const { held, coverage, messages, action } = assess(packet)
+  const { held, coverage, messages, action } = assess(
+    packet,
+    connected ? easternDay() : undefined
+  )
   const { applicationUSD, scheduleUSD, glUSD, claimCount } = packet
   const difference =
     applicationUSD !== null && scheduleUSD !== null
@@ -280,11 +287,12 @@ function Preview({
 }
 
 type IntakeProps = {
+  connected: boolean
   previous: Imported[]
   onCreate: (record: Imported) => void
 }
 
-export function IntakeDialog({ previous, onCreate }: IntakeProps) {
+export function IntakeDialog({ connected, previous, onCreate }: IntakeProps) {
   const [open, setOpen] = useState(false)
   const [files, setFiles] = useState<File[]>([])
   const [packet, setPacket] = useState<Packet>()
@@ -329,25 +337,32 @@ export function IntakeDialog({ previous, onCreate }: IntakeProps) {
       if (!signal.aborted) setBusy(false)
     }
   }
-  function submit() {
+  async function submit() {
     if (!packet) return
     const name = packet.name || manualName.trim()
     if (!name) return
     try {
-      const record = newRecord({ ...packet, name }, files, previous)
+      setBusy(true)
+      const record = connected
+        ? await saveSubmission(files, name)
+        : newRecord({ ...packet, name }, files, previous)
       close()
       onCreate(record)
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Could not add the submission."
       )
+    } finally {
+      setBusy(false)
     }
   }
 
   return (
     <Dialog
       open={open}
-      onOpenChange={(value) => (value ? setOpen(true) : close())}
+      onOpenChange={(value) =>
+        value ? setOpen(true) : busy && packet ? undefined : close()
+      }
     >
       <DialogTrigger render={<Button />}>
         <Plus data-icon="inline-start" />
@@ -366,6 +381,7 @@ export function IntakeDialog({ previous, onCreate }: IntakeProps) {
         </DialogHeader>
         {packet ? (
           <Preview
+            connected={connected}
             packet={packet}
             manualName={manualName}
             rename={setManualName}
@@ -388,13 +404,16 @@ export function IntakeDialog({ previous, onCreate }: IntakeProps) {
           </Alert>
         )}
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Files stay in this browser tab. Refreshing clears new cases and notes.
+          {connected
+            ? "Adding this case saves the source files and review to the shared inbox."
+            : "Sample review date · Dec 31, 2026. Files stay in this tab until you refresh."}
         </p>
         <DialogFooter>
           {packet ? (
             <>
               <Button
                 variant="outline"
+                disabled={busy}
                 onClick={() => {
                   setPacket(undefined)
                   setError("")
@@ -406,9 +425,9 @@ export function IntakeDialog({ previous, onCreate }: IntakeProps) {
               </Button>
               <Button
                 onClick={submit}
-                disabled={!packet.name && !manualName.trim()}
+                disabled={busy || (!packet.name && !manualName.trim())}
               >
-                Add to inbox
+                {busy ? "Saving…" : "Add to inbox"}
                 <ArrowRight data-icon="inline-end" />
               </Button>
             </>

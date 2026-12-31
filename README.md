@@ -2,7 +2,7 @@
 
 The document intake and review workspace for Tarnfield Commercial Insurance, a fictional US property and general liability insurer. An assistant checks the evidence that arrived from a broker. A human underwriter owns every quote, decline or referral.
 
-This build starts with five synthetic cases and a fictional appetite guide. Those five cases have prefilled facts. The new submission flow reads PDF, XLSX and TXT files in a browser worker. This version has no live AI, mailbox, database, authentication, policy system or underwriting decision endpoint.
+Without configuration, the demo opens five synthetic cases. With Neon configured, sign in to the shared inbox to persist new cases and private attachments. The server independently reads the original files and runs deterministic underwriting checks.
 
 ## Run it on your computer
 
@@ -22,15 +22,48 @@ Open [http://localhost:3000](http://localhost:3000) or the address that Next.js 
 3. `npm run dev` starts Next.js. Saving a component while this process runs updates the page. No API key is needed.
 4. Search by name, submission ID, coverage, operation or action. Press `/` to focus the search box. Escape clears it. The Age heading switches between oldest and newest first. The moon button or D toggles the color theme.
 
-## Phase 2 — Import a new submission
+## Phase 3 · Neon shared inbox
 
-This phase turns a packet of documents into a reviewable case. Use synthetic data only. The new files stay in this browser tab. Refreshing removes imported cases, their files and all temporary history. No account, API key or background service is required.
+Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.
+
+### Open a configured workspace
+
+Run `npm run dev` and use the sign-in screen. Use only your personal staff key in the field. In the original private workspace the approved assistant's key was stored in `TARNFIELD_STAFF_KEY` inside the ignored `.env.local` file. This variable is used by the end-to-end test. Normal sign-in checks the supplied key against a hash in PostgreSQL. Never give anyone the complete environment file. Shared mode retrieves up to 200 open cases in oldest-first order. Use **Explore sample cases** to see the separate replay.
+
+### Set up a fresh checkout
+
+1. Use Node.js 24.5 or newer in the 24 series and run `npm ci`. The source archive deliberately excludes the local link, credentials and dependencies.
+2. On a computer with a browser and terminal, run `npm i -g neon@latest` followed by `neon login`. The browser must be able to reach that machine's loopback port. The CLI profile and a ChatGPT connection have separate sign-ins.
+3. Use the commands below to link the specified project and provision the services. Check which branch you intend to write to. This example uses the production branch explicitly selected for the challenge. Use an isolated development branch for future schema experiments.
+
+```sh
+neon init -y --org-id org-sparkling-night-54501664 --project-id wandering-mouse-73926669 --branch production --services postgres,object-storage
+neon deploy
+```
+
+4. Verify that `.env.local` or `.env` has `DATABASE_URL`, `DATABASE_URL_UNPOOLED`, `AWS_ENDPOINT_URL_S3`, `AWS_REGION`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. All are server-only. No value belongs in a NEXT_PUBLIC variable. The environment of the original workspace was populated through the authorized Neon connection after the CLI sign-in timed out. The private bucket already existed.
+5. The selected production database already contains the nine tables and guide. For a fresh database run `npm run db:migrate` from a machine with direct PostgreSQL connectivity. The migration uses the unpooled URL and checks for an existing guide. The runtime uses the pooled URL with the Neon HTTP driver. In a managed environment with an HTTPS proxy, enable Node's environment proxy support and exclude localhost from proxying.
+6. Only a database administrator should run `npm run staff:add -- assistant "Authorized person's name"` to provision a new approved staff member. The script prints that person's private key once. Store it in a password manager. The existing pilot user does not require another account. Disable lost credentials by setting that staff row's active flag to false. Staff access covers the full pilot queue. Harden authentication and add case-specific access controls before using real insurance files.
+7. Run `npm run build`, then `npm start` for the server application. Keep credentials on the server. This config provisions backend services. A public Next.js host is a separate deployment.
+8. To verify both services, stop the app, set your authorized assistant key as `TARNFIELD_STAFF_KEY` in the local environment and run `npm run test:services`. Use `npm run test:services -- --cedar` to check the inclusive limit. These live commands start a server on port 3412 and save the synthetic cases once if absent. They leave no underwriting decisions. `npm test` is the offline alternative.
+
+### Pilot assumptions and boundaries
+
+- Dana confirmed five years of loss history issued within 90 days, the three TIV authority bands, referral of guide exceptions and human oversight. Policy start date, broker and supporting sources appear in the workbench. The demo uses Eastern dates, whole dollars, a required broker sender and revenue, an application and a property schedule for property risks. GL stands for general liability. The $2M per-occurrence threshold, industry, state and construction lists are fictional.
+- The single guide is demo-2026-Q4. Use a new version when rules change. Report age is measured at intake and checked again at decision time. The current queue displays the original snapshot. A new review and refreshed evidence are necessary if that snapshot expires.
+- Only signed-in assistants can import in shared mode. Access keys are a pilot mechanism. The eight-hour HTTP-only cookie expires in the browser. The underlying staff key remains valid until revoked. The server reads the original files and checks the parsed data. No browser-provided recommendation is trusted.
+- Demo examples and simulated reply verification stay in memory. The live submission, guide, documents, evidence, review and audit events persist. No AI calls, outbound emails, policy updates, live decision screen or automatically generated decisions are included.
+- The database enforces additional checks on decision and message inserts. Operational SQL access is privileged. Use synthetic submissions only. Before production use, add identity management, malware scanning, ongoing stale-review handling, monitoring and retention policies.
+
+## Phase 2 · Explore the offline import demo
+
+These steps describe the separate sample mode. Use synthetic data only. The new files stay in this browser tab. Refreshing removes imported cases, their files and all temporary history. No account, API key or background service is required.
 
 ### Try the four-file example
 
 1. Click **New submission** and **Try sample packet**. The browser fetches the four files from `public/demo/intake`. This button sends them through the same reader that handles files selected from disk.
 2. Check the applicant, the source labels and the amounts. Birchway Office Supply requests combined coverage effective April 1, 2027. The application states $8,400,000. The reader adds the buildings and contents in rows 7–9 of the Locations sheet to get $10,800,000.
-3. The $2,400,000 difference puts the case on hold. The higher amount would also cross the fictional senior-review limit. The guide waits for the discrepancy to be resolved before applying the limit.
+3. The $2,400,000 difference puts the case on hold. The higher amount would also cross the ordinary quoting limit. The guide waits for the discrepancy to be resolved before applying the limit.
 4. Click **Add to inbox**. The first new case gets the local identifier IN-1001. The original broker reference TF-1047 remains in History. Review the amounts in the open panel, download the originals under Files, and return to the inbox. Search for Birchway or the broker reference.
 5. Try the sample again. **Back to files** lets you remove a document and read the reduced packet. Removing the loss report should surface an additional warning. Re-adding the exact same set of files is blocked.
 6. To test the actual file picker, select **Choose files** or drop a set from one of the numbered folders under `public/demo/submissions`. Each folder represents a different applicant. Up to six files are accepted, 5 MB each and 15 MB combined. Do not upload a ZIP.
@@ -48,9 +81,9 @@ This phase turns a packet of documents into a reviewable case. Use synthetic dat
 
 ### Supported layouts and boundaries
 
-- PDF applications use the labels in the included template, such as Legal name, Primary operations, Requested coverage and Total property value. Loss reports use Loss history, Lines covered and Reported claims. Only page 1 is parsed. Extra pages, unrecognized PDFs and scans require manual review. Encrypted and unreadable files may be rejected.
+- PDF applications use the labels in the included template, such as Legal name, Primary operations, Requested coverage and Total property value. Loss reports use Loss history, Lines covered, Observation period, Report issued and Reported claims. Only page 1 is parsed. Extra pages, unrecognized PDFs and scans require manual review. Encrypted and unreadable files may be rejected.
 - XLSX schedules use a Locations sheet with the applicant and reference above the header, locations in column B, building and contents values in D and E, and a Total property value row. No formulas or macros are executed. Currency amounts use whole US dollars. TXT files are plain broker notes.
-- This is deterministic template parsing. OCR, arbitrary broker layouts, real agent calls, document storage, complete audit history, and a follow-up workflow for newly imported cases are future work. The sample reply feature belongs to the original Atlas and Harbor examples only.
+- This is deterministic template parsing. OCR, arbitrary broker layouts, real agent calls and a follow-up workflow for newly imported cases are future work. The sample reply feature belongs to the original Atlas and Harbor examples only.
 
 ## Walk through a real review problem
 
@@ -110,7 +143,7 @@ npm start
 
 The tests parse all six sample packets from the original files. They cover duplicate imports, mismatched applicants, invalid file types, missing reports, the exact limits and a dollar above them, incomplete evidence, rule precedence, document paths and the two corrections. Type checking catches mismatched data shapes. Lint checks the Next.js and React source. The build compiles the production app. Start the production server after stopping the development server.
 
-For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and serve `out/`. Use the normal server build for future API routes.
+For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and serve `out/`. Use a normal Next.js server build for the authenticated inbox and API.
 
 ## Demonstration cases and assumptions
 
@@ -122,14 +155,13 @@ For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and s
 | TF-1045 | Tower crane rental with operators | Flag an operation outside the demo guide for a human. |
 | TF-1046 | $3M general liability only | Flag the GL limit. No property schedule is needed. |
 
-- All names, timings, files, replies and limits are synthetic. Age is a fixed demo value in hours. Cases imported during the session display New. GL means general liability. Amounts are whole US dollars. The five prefilled cases request February 1, 2027. Birchway requests April 1, 2027.
-- Anika Roy is a fixed assistant persona. This browser session cannot prove a user's identity. Verification notes are temporary. History is a demonstration of what to record and does not provide a durable audit trail.
+- The offline sample names, timings, files and replies are synthetic. Age is a fixed demo value in hours. Cases imported during the session display New. GL means general liability. Amounts are whole US dollars. The five prefilled cases request February 1, 2027. Birchway requests April 1, 2027.
+- Anika Roy is the offline assistant persona. Verification notes are temporary. History is a demonstration of what to record and does not provide a durable audit trail.
 - A broker reply is already available in each incomplete example. The interface can simulate an assistant checking that reply. It cannot read a live mailbox, send requests or modify a policy.
-- The fictional guide is versioned as demo-1.0. The review recommendation is computed from explicit checks. No production underwriting guidance is implied.
+- The fictional guide is versioned as demo-2026-Q4. The review recommendation is computed from explicit checks. No production underwriting guidance is implied.
 
 ## Next engineering steps
 
-1. Extend intake with private server-side storage, malware screening and authenticated access. Revalidate document contents on the server and capture a page or spreadsheet cell for each extracted fact. Treat document text as untrusted input.
-2. Run the same deterministic checks against validated facts. A real Lyzr agent can draft the evidence-backed underwriting brief from those results. Keep API keys server-side, validate the response and show extraction failures to an assistant.
-3. Authenticate assistants and underwriters separately. Save immutable evidence revisions and record the recommendation, rule version, human actor, decision, reason and time. Only a permitted human underwriter should have access to the decision action.
-4. Test the deployment with new sample documents, verify access for the client and record the walkthrough once the agent and decision workflow are live.
+1. Add a Lyzr agent that produces an evidence-backed brief and flags unsupported claims. Validate all returned citations against the saved review.
+2. Add a human approval screen for broker correspondence, a corrected evidence workflow and a separate human underwriting decision screen.
+3. Test a hosted server deployment with the intended reviewers, then record the client presentation.

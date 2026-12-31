@@ -31,7 +31,9 @@ function GuideDialog() {
         <DialogHeader>
           <DialogTitle>Appetite guide</DialogTitle>
           <DialogDescription>
-            Fictional rules for this demo · {guide.version}
+            {guide.version} · Tarnfield confirmed the claims periods, property
+            authority and mandatory referrals. The operation, state,
+            construction and GL limits are demo assumptions.
           </DialogDescription>
         </DialogHeader>
         <dl className="flex flex-col divide-y text-sm">
@@ -51,7 +53,17 @@ function GuideDialog() {
   )
 }
 
-export function WorkspaceHeader() {
+export function WorkspaceHeader({
+  staff,
+  onExit,
+}: {
+  staff?: { name: string; role: string }
+  onExit?: () => void
+}) {
+  const identity = staff ?? {
+    name: assistant.name,
+    role: "Underwriting assistant",
+  }
   const { resolvedTheme, setTheme } = useTheme()
   return (
     <header className="border-b bg-background">
@@ -69,7 +81,7 @@ export function WorkspaceHeader() {
             Underwriting
           </span>
           <Badge variant="secondary" className="ml-1 hidden lg:inline-flex">
-            Demo
+            {staff ? "Shared" : "Demo"}
           </Badge>
         </div>
         <div className="flex items-center gap-1 sm:gap-2">
@@ -91,14 +103,25 @@ export function WorkspaceHeader() {
             className="mx-2 data-vertical:h-6"
           />
           <Avatar>
-            <AvatarFallback>AR</AvatarFallback>
+            <AvatarFallback>
+              {identity.name
+                .split(" ")
+                .map((s) => s[0])
+                .join("")
+                .slice(0, 2)}
+            </AvatarFallback>
           </Avatar>
           <div className="hidden text-xs text-muted-foreground sm:block">
             <p className="text-sm font-medium text-foreground">
-              {assistant.name}
+              {identity.name}
             </p>
-            Underwriting assistant
+            <span className="capitalize">{identity.role}</span>
           </div>
+          {onExit && (
+            <Button variant="outline" size="sm" onClick={onExit}>
+              {staff ? "Sign out" : "Exit demo"}
+            </Button>
+          )}
         </div>
       </div>
     </header>

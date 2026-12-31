@@ -1,0 +1,66 @@
+Tarnfield | December 31, 2026 | Next.js server and Neon production branch
+
+$ npm test && npm run typecheck && npm run lint && npm run build
+> tarnfield@0.0.1 test
+> node --test tests/*.test.mjs
+ℹ pass 41
+ℹ fail 0
+> tarnfield@0.0.1 typecheck
+> tsc --noEmit
+> tarnfield@0.0.1 lint
+> eslint
+> tarnfield@0.0.1 build
+> next build
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 45ms
+✓ Compiled successfully in 1593ms
+  Finished TypeScript in 7.4s ...
+✓ Generating static pages using 6 workers (5/5) in 287ms
+├ ƒ /api/workspace
+Exit code 0
+
+$ npm run test:services
+> tarnfield@0.0.1 test:services
+> node scripts/test-services.mjs
+▲ Next.js 16.5.3
+✓ Ready in 384ms
+✓ Running next.config.ts took 166ms
+PASS GET / 200
+PASS private document access blocked without sign-in (401)
+PASS staff sign-in and database inbox read (200)
+PASS uploaded 4 files and saved one submission (201)
+PASS duplicate packet blocked (422)
+PASS fresh session restored IN-1 · HOLD · VALUE_CONFLICT
+PASS Neon Postgres · 4 documents · 13 citations · 1 audit event · 0 decisions
+PASS private download · application.pdf · 23795 bytes · SHA-256 matches
+PASS private download · email.txt · 392 bytes · SHA-256 matches
+PASS private download · loss-runs.pdf · 23632 bytes · SHA-256 matches
+PASS private download · schedule.xlsx · 6117 bytes · SHA-256 matches
+PASS Neon Object Storage · 4/4 originals match
+Exit code 0
+
+$ npm run test:services -- --cedar
+> tarnfield@0.0.1 test:services
+> node --use-env-proxy scripts/test-services.mjs --cedar
+▲ Next.js 16.5.3
+✓ Ready in 231ms
+✓ Running next.config.ts took 109ms
+PASS GET / 200
+PASS private document access blocked without sign-in (401)
+PASS staff sign-in and database inbox read (200)
+PASS uploaded 4 files and saved one submission (201)
+PASS duplicate packet blocked (422)
+PASS fresh session restored IN-2 · STANDARD_REVIEW · S-01
+PASS Neon Postgres · 4 documents · 13 citations · 1 audit event · 0 decisions
+PASS private download · application.pdf · 23783 bytes · SHA-256 matches
+PASS private download · email.txt · 278 bytes · SHA-256 matches
+PASS private download · loss-runs.pdf · 23561 bytes · SHA-256 matches
+PASS private download · schedule.xlsx · 4465 bytes · SHA-256 matches
+PASS Neon Object Storage · 4/4 originals match
+Exit code 0
+
+CLI diagnostics
+$ neon deploy
+ERROR: Authentication timed out after 10 minutes.
+
+The authorized Neon connector verified the existing private uploads bucket and supplied the credentials. The migration was applied to the production branch using a Neon SQL transaction. The two test runs used live services. The server stopped after each run.

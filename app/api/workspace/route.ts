@@ -1,0 +1,109 @@
+import { NextRequest, NextResponse } from "next/server"
+import {
+  mode,
+  authenticate,
+  listInbox,
+  persist,
+  download,
+  IntakeFailure,
+} from "@/lib/server/workspace"
+
+export const runtime = "nodejs"
+const cookie = "tarnfield_access"
+const headers = { "Cache-Control": "private, no-store" }
+function json(data: unknown, status = 200) {
+  return NextResponse.json(data, { status, headers })
+}
+export async function POST(req: NextRequest) {
+  const op = req.nextUrl.searchParams.get("op")
+  const origin = req.headers.get("origin")
+  if (
+    req.headers.get("x-tarnfield") !== "workspace" ||
+    (origin &&
+      (!URL.canParse(origin) ||
+        new URL(origin).host !== req.headers.get("host")))
+  )
+    return json({ error: "Forbidden" }, 403)
+  if (mode() === "demo" && op === "session") return json({ demo: true })
+  if (mode() !== "connected")
+    return json({ error: "Workspace configuration is incomplete." }, 503)
+  try {
+    if (op === "logout") {
+      const res = json({ ok: true })
+      res.cookies.delete(cookie)
+      return res
+    }
+    const length = Number(req.headers.get("content-length"))
+    if (
+      !Number.isSafeInteger(length) ||
+      length < 0 ||
+      length > (op === "import" ? 16 * 1024 * 1024 : 1024)
+    )
+      return json({ error: "Invalid request size." }, 413)
+    const key =
+      op === "login"
+        ? (await req.text()).trim()
+        : (req.cookies.get(cookie)?.value ?? "")
+    const staff = await authenticate(key)
+    if (!staff) return json({ error: "Sign in with an active staff key." }, 401)
+    if (op === "login" || op === "session") {
+      const res = json({ staff, records: await listInbox() })
+      if (op === "login")
+        res.cookies.set(cookie, key, {
+          httpOnly: true,
+          sameSite: "strict",
+          secure:
+            req.nextUrl.protocol === "https:" ||
+            req.headers.get("x-forwarded-proto") === "https",
+          path: "/",
+          maxAge: 28800,
+        })
+      return res
+    }
+    if (op === "download") {
+      const bytes = await download(await req.text())
+      if (!bytes) return json({ error: "Document unavailable." }, 404)
+      return new Response(new Uint8Array(bytes), {
+        headers: {
+          ...headers,
+          "Content-Disposition": "attachment",
+          "Content-Type": "application/octet-stream",
+          "X-Content-Type-Options": "nosniff",
+        },
+      })
+    }
+    if (op === "import") {
+      if (staff.role !== "assistant")
+        return json({ error: "Only assistants can add submissions." }, 403)
+      if (!length) return json({ error: "Missing file size." }, 411)
+      const form = await req.formData()
+      const files = form
+        .getAll("files")
+        .filter((f): f is File => typeof f !== "string")
+      return json(
+        await persist(files, String(form.get("name") ?? ""), staff),
+        201
+      )
+    }
+    return json({ error: "Unsupported action." }, 400)
+  } catch (error) {
+    if (error instanceof IntakeFailure)
+      return json({ error: error.message }, 422)
+    const e = error as {
+      name?: string
+      code?: string
+      $metadata?: { httpStatusCode: number }
+    }
+    console.error(
+      "Workspace operation failed",
+      op,
+      e.name,
+      e.code,
+      e.$metadata?.httpStatusCode
+    )
+    return json(
+      { error: "Workspace request failed. Refresh the inbox before retrying." },
+      503
+    )
+  }
+}

@@ -1,0 +1,44 @@
+import type { Imported } from "./intake/model"
+
+export type StaffSession = { name: string; role: string }
+export type WorkspaceState = {
+  demo?: boolean
+  staff?: StaffSession
+  records?: Imported[]
+}
+
+async function request(op: string, body?: BodyInit) {
+  const res = await fetch("/api/workspace?op=" + op, {
+    method: "POST",
+    headers: { "X-Tarnfield": "workspace" },
+    body,
+    cache: "no-store",
+  })
+  if (!res.ok) {
+    const failure = await res.json().catch(() => ({}))
+    throw new Error(failure.error || "Cannot reach the shared inbox.")
+  }
+  return res
+}
+
+export async function openWorkspace(key?: string): Promise<WorkspaceState> {
+  const res = await request(key ? "login" : "session", key)
+  return res.json()
+}
+export async function signOut() {
+  await request("logout")
+}
+export async function saveSubmission(
+  files: File[],
+  name: string
+): Promise<Imported> {
+  const data = new FormData()
+  data.append("name", name)
+  for (const file of files) data.append("files", file)
+  const res = await request("import", data)
+  return { ...(await res.json()), files: [] }
+}
+export async function getDocument(id: string, filename: string) {
+  const res = await request("download", id)
+  return new File([await res.blob()], filename)
+}

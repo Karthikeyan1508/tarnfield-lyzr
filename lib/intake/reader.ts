@@ -5,6 +5,24 @@ import { checkSelection, type Attachment, type Packet } from "./model.ts"
 
 class IntakeError extends Error {}
 
+export function parseDate(value: string) {
+  const match = value.match(/^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/)
+  if (!match) return ""
+  const month =
+    "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec"
+      .split(" ")
+      .indexOf(match[2]) + 1
+  const iso = [
+    match[3],
+    String(month).padStart(2, "0"),
+    match[1].padStart(2, "0"),
+  ].join("-")
+  const date = new Date(iso + "T00:00:00Z")
+  return Number.isFinite(date.getTime()) &&
+    date.toISOString().slice(0, 10) === iso
+    ? iso
+    : ""
+}
 function amount(text: string) {
   if (!/^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.00)?$/.test(text)) return null
   const n = Number(text.replace(/[$,]/g, ""))
@@ -84,6 +102,9 @@ async function readSchedule(bytes: Uint8Array) {
     value: sum,
     source: "Locations!D" + (header + 2) + ":E" + end,
     issues,
+    states: rows.map(
+      (row) => String(row[1]).match(/,\s*([A-Z]{2})$/)?.[1] ?? ""
+    ),
     locations: rows.length,
   }
 }
@@ -102,6 +123,9 @@ export async function readPacket(files: File[]): Promise<Packet> {
     scheduleSource: "",
     glUSD: null,
     revenueUSD: null,
+    states: [],
+    construction: "",
+    lossPeriod: null,
     claimCount: null,
     reference: "",
     attachments: [],
@@ -137,7 +161,13 @@ export async function readPacket(files: File[]): Promise<Packet> {
             title.toLowerCase() +
             ". Choose one current version."
         )
-      packet.attachments.push({ kind, title, source, filename: file.name })
+      packet.attachments.push({
+        hash,
+        kind,
+        title,
+        source,
+        filename: file.name,
+      })
     }
     try {
       if (/\.xlsx$/i.test(file.name)) {
@@ -153,6 +183,7 @@ export async function readPacket(files: File[]): Promise<Packet> {
         identify(schedule.name, schedule.reference)
         if (!schedule.name)
           packet.issues.push("The schedule has no applicant name.")
+        packet.states = schedule.states
         packet.scheduleUSD = schedule.value
         packet.scheduleSource = schedule.source
         siteCount = schedule.locations
@@ -204,6 +235,7 @@ export async function readPacket(files: File[]): Promise<Packet> {
         add("application", "Insurance application", "Page 1")
         packet.name = get("Legal name")
         identify(packet.name, ref)
+        packet.construction = get("Construction (all sites)")
         packet.industry = get("Primary operations")
         packet.coverage = coverage(get("Requested coverage"))
         packet.effectiveDate = get("Requested effective date")
@@ -213,7 +245,7 @@ export async function readPacket(files: File[]): Promise<Packet> {
         expectedLocations = amount(get("Property locations"))
         if (!packet.name)
           packet.issues.push("Check the legal name on the application.")
-        if (!packet.effectiveDate)
+        if (!parseDate(packet.effectiveDate))
           packet.issues.push("Confirm the effective date.")
         if (packet.revenueUSD === null)
           packet.issues.push("Confirm annual revenue.")
@@ -223,6 +255,12 @@ export async function readPacket(files: File[]): Promise<Packet> {
         identify(name, ref)
         if (!name) packet.issues.push("Check the name on the loss report.")
         lossCoverage = coverage(get("Lines covered"))
+        const [from, through] = get("Observation period").split(" to ")
+        packet.lossPeriod = {
+          from: parseDate(from ?? ""),
+          through: parseDate(through ?? ""),
+          issued: parseDate(get("Report issued")),
+        }
         const claims = get("Reported claims")
         packet.claimCount = /^\d+$/.test(claims) ? amount(claims) : null
       } else {
@@ -274,6 +312,8 @@ export async function readPacket(files: File[]): Promise<Packet> {
     packet.issues.push(
       "Confirm that the loss report covers the requested lines."
     )
+  if (!packet.sender)
+    packet.issues.push("Confirm the broker contact in the covering note.")
   packet.reference = [...refs][0] ?? ""
   packet.fingerprint = [...hashes].sort().join(".")
   return packet

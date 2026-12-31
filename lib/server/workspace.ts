@@ -1,0 +1,280 @@
+import { createHash, randomUUID } from "node:crypto"
+import { neon } from "@neondatabase/serverless"
+import {
+  S3Client,
+  PutObjectCommand,
+  GetObjectCommand,
+  DeleteObjectCommand,
+} from "@aws-sdk/client-s3"
+import { NodeHttpHandler } from "@smithy/node-http-handler"
+import { HttpsProxyAgent } from "https-proxy-agent"
+import { parseDate, readPacket } from "../intake/reader.ts"
+import type { Attachment, Packet } from "../intake/model.ts"
+import { assess } from "../submissions.ts"
+import { easternDay, guide } from "../../reference/appetite.ts"
+
+const bucket = "uploads"
+const required = [
+  "DATABASE_URL",
+  "AWS_ACCESS_KEY_ID",
+  "AWS_SECRET_ACCESS_KEY",
+  "AWS_ENDPOINT_URL_S3",
+  "AWS_REGION",
+]
+export function mode() {
+  if (!process.env.DATABASE_URL && !process.env.AWS_ENDPOINT_URL_S3)
+    return "demo"
+  return required.every((k) => process.env[k]) ? "connected" : "incomplete"
+}
+function database() {
+  return neon(process.env.DATABASE_URL!, {
+    fetchOptions: { cache: "no-store", signal: AbortSignal.timeout(30000) },
+  })
+}
+let client: S3Client | undefined
+function storage() {
+  const proxy = process.env.HTTPS_PROXY
+  return (client ??= new S3Client({
+    endpoint: process.env.AWS_ENDPOINT_URL_S3,
+    region: process.env.AWS_REGION,
+    forcePathStyle: true,
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+    requestHandler: new NodeHttpHandler({
+      connectionTimeout: 10000,
+      requestTimeout: 30000,
+      ...(proxy ? { httpsAgent: new HttpsProxyAgent(proxy) } : {}),
+    }),
+  }))
+}
+function digest(data: string | Uint8Array) {
+  return createHash("sha256").update(data).digest("hex")
+}
+export class IntakeFailure extends Error {}
+export type Staff = { id: string; name: string; role: string }
+export async function authenticate(key: string): Promise<Staff | undefined> {
+  if (!/^[0-9a-f]{64}$/.test(key)) return
+  const [staff] = await database().query(
+    "select id,name,role from tarnfield.staff where access_hash=$1 and active",
+    [digest(key)]
+  )
+  return staff as Staff | undefined
+}
+export async function listInbox() {
+  const rows = await database()
+    .query(`select s.number,s.received_at,s.created_by,a.name as author,r.id as review_id,r.packet,r.result,r.reviewed_on::text,
+ (select jsonb_object_agg(d.sha256,d.id) from tarnfield.documents d where d.submission_id=s.id) as docs
+ from tarnfield.submissions s join tarnfield.staff a on a.id=s.created_by
+ cross join lateral (select * from tarnfield.reviews where submission_id=s.id order by revision desc limit 1) r
+ where not exists (select from tarnfield.decisions where review_id=r.id)
+ order by s.received_at,s.number limit 200`)
+  return rows.map((row) => ({
+    id: "IN-" + row.number,
+    receivedAt: new Date(row.received_at).toISOString(),
+    packet: row.packet,
+    remote: {
+      author: row.author,
+      docs: row.docs,
+      result: row.result,
+      reviewedOn: row.reviewed_on,
+      reviewId: row.review_id,
+    },
+  }))
+}
+
+function citations(doc: Attachment, packet: Packet) {
+  const fields: Partial<Record<Attachment["kind"], (keyof Packet)[]>> = {
+    application: [
+      "name",
+      "industry",
+      "coverage",
+      "effectiveDate",
+      "applicationUSD",
+      "glUSD",
+      "revenueUSD",
+      "construction",
+    ],
+    schedule: ["scheduleUSD", "states"],
+    loss: ["lossPeriod", "claimCount"],
+    note: ["sender"],
+  }
+  return (fields[doc.kind] ?? [])
+    .filter((field) => packet[field] !== null && packet[field] !== "")
+    .map((field) => ({
+      field,
+      value: packet[field],
+      locator:
+        field === "states"
+          ? doc.source.replace(/D(\d+):E/, "B$1:B")
+          : doc.kind === "note"
+            ? "From header"
+            : doc.source,
+    }))
+}
+export async function persist(files: File[], manualName: string, actor: Staff) {
+  let packet: Packet
+  try {
+    packet = await readPacket(files)
+  } catch {
+    throw new IntakeFailure("Check the source documents and try again.")
+  }
+  const missingName = !packet.name
+  if (missingName) packet.name = manualName.trim().slice(0, 160)
+  if (!packet.name) throw new IntakeFailure("Provide an applicant name.")
+  const reviewDate = easternDay()
+  const { result } = assess(packet, reviewDate)
+  const id = randomUUID(),
+    reviewId = randomUUID()
+  const documents = packet.attachments.map((doc, index) => {
+    const documentId = randomUUID()
+    return {
+      doc,
+      documentId,
+      key: "intake/" + id + "/" + documentId,
+      file: files[index],
+    }
+  })
+  const sql = database()
+  const [existing] = await sql.query(
+    "select number from tarnfield.submissions where fingerprint=$1",
+    [packet.fingerprint]
+  )
+  if (existing)
+    throw new IntakeFailure("These documents are already in the shared inbox.")
+  const written: string[] = []
+  let committing = false
+  try {
+    const uploads = await Promise.allSettled(
+      documents.map(async ({ key, file }) => {
+        const bytes = new Uint8Array(await file.arrayBuffer())
+        await storage().send(
+          new PutObjectCommand({
+            Bucket: bucket,
+            Key: key,
+            Body: bytes,
+            ContentType: "application/octet-stream",
+          })
+        )
+        written.push(key)
+      })
+    )
+    const failed = uploads.find((upload) => upload.status === "rejected")
+    if (failed) throw failed.reason
+    const tx = database()
+    const queries = [
+      tx.query(
+        `insert into tarnfield.submissions(id,applicant,broker,effective_date,reference,created_by,fingerprint)
+ values ($1,$2,$3,$4,$5,$6,$7) returning number,received_at`,
+        [
+          id,
+          packet.name,
+          packet.sender || null,
+          parseDate(packet.effectiveDate) || null,
+          packet.reference || null,
+          actor.id,
+          packet.fingerprint,
+        ]
+      ),
+      tx.query(
+        `insert into tarnfield.reviews(id,submission_id,revision,guide_version,reviewed_on,packet,result)
+ values($1,$2,1,(select version from tarnfield.guide_versions where version=$3 and rules=$4::jsonb),$5,$6,$7)`,
+        [
+          reviewId,
+          id,
+          guide.version,
+          JSON.stringify(guide),
+          reviewDate,
+          JSON.stringify(packet),
+          JSON.stringify(result),
+        ]
+      ),
+    ]
+    const docs: Record<string, string> = {}
+    for (const { doc, key, documentId, file } of documents) {
+      docs[doc.hash] = documentId
+      queries.push(
+        tx.query(
+          `insert into tarnfield.documents(id,submission_id,kind,filename,object_key,sha256,byte_length)
+ values ($1,$2,$3,$4,$5,$6,$7)`,
+          [documentId, id, doc.kind, doc.filename, key, doc.hash, file.size]
+        )
+      )
+      const facts = citations(doc, packet).filter(
+        (f) => !missingName || f.field !== "name"
+      )
+      queries.push(
+        tx.query(
+          `insert into tarnfield.evidence(submission_id,review_id,document_id,field,value,locator)
+ select $1,$2,$3,field,value,locator from jsonb_to_recordset($4::jsonb) as f(field text,value jsonb,locator text)`,
+          [id, reviewId, documentId, JSON.stringify(facts)]
+        )
+      )
+    }
+    queries.push(
+      tx.query(
+        `insert into tarnfield.audit_events(review_id,actor_id,event,detail) values($1,$2,'intake_reviewed',$3)`,
+        [
+          reviewId,
+          actor.id,
+          JSON.stringify({
+            actor: actor.name,
+            role: actor.role,
+            manualName: missingName,
+            guide: guide.version,
+            ruleIds: result.ruleIds,
+            finding: result.finding,
+            fileCount: documents.length,
+          }),
+        ]
+      )
+    )
+    committing = true
+    const [insert] = await tx.transaction(queries)
+    const row = insert[0]
+    return {
+      id: "IN-" + row.number,
+      packet,
+      receivedAt: new Date(row.received_at).toISOString(),
+      remote: {
+        docs,
+        reviewId,
+        result,
+        reviewedOn: reviewDate,
+        author: actor.name,
+      },
+    }
+  } catch (error) {
+    const code = (error as { code?: string }).code ?? ""
+    // A timed-out commit can still have succeeded. Never remove its evidence on an uncertain outcome.
+    if (!committing || (/^[0-9A-Z]{5}$/.test(code) && !code.startsWith("08"))) {
+      const cleaned = await Promise.allSettled(
+        written.map((Key) =>
+          storage().send(new DeleteObjectCommand({ Bucket: bucket, Key }))
+        )
+      )
+      if (cleaned.some((c) => c.status === "rejected"))
+        console.error("Check unreferenced intake objects for", id)
+    } else console.error("Verify intake commit for", id)
+    if (code === "23505")
+      throw new IntakeFailure(
+        "These documents are already in the shared inbox."
+      )
+    throw error
+  }
+}
+export async function download(documentId: string) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(documentId))
+    return null
+  const [doc] = await database().query(
+    "select object_key,sha256 from tarnfield.documents where id=$1",
+    [documentId]
+  )
+  if (!doc) return null
+  const object = await storage().send(
+    new GetObjectCommand({ Bucket: bucket, Key: doc.object_key })
+  )
+  const bytes = await object.Body?.transformToByteArray()
+  if (!bytes || digest(bytes) !== doc.sha256)
+    throw Error("Evidence integrity check failed")
+  return bytes
+}

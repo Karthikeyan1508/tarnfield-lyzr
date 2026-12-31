@@ -44,6 +44,7 @@ import {
   type Submission,
   type Verification,
 } from "@/lib/submissions"
+import { getDocument } from "@/lib/workspace-client"
 import { guide } from "@/reference/appetite"
 
 type ReviewProps = { file: Submission; onVerify: (entry: Verification) => void }
@@ -60,8 +61,14 @@ function downloadSource(file: File) {
 }
 
 function Documents({ files }: { files: CaseDocument[] }) {
+  const [error, setError] = useState("")
   return (
     <ul className="divide-y">
+      {error && (
+        <li role="alert" className="text-destructive">
+          {error}
+        </li>
+      )}
       {files.map((doc) => {
         const title = doc.title
         const filename = "url" in doc ? doc.url.split("/").pop()! : doc.filename
@@ -80,11 +87,23 @@ function Documents({ files }: { files: CaseDocument[] }) {
                 {"source" in doc ? " · " + doc.source : ""}
               </p>
             </div>
-            {"file" in doc ? (
+            {"filename" in doc ? (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => downloadSource(doc.file)}
+                onClick={async () => {
+                  setError("")
+                  try {
+                    downloadSource(
+                      doc.file ??
+                        (await getDocument(doc.documentId ?? "", filename))
+                    )
+                  } catch {
+                    setError(
+                      "Could not retrieve this file. Check your session and try again."
+                    )
+                  }
+                }}
                 aria-label={"Download " + filename}
               >
                 Download <Download data-icon="inline-end" />
@@ -196,17 +215,61 @@ function Facts({ file }: { file: Submission }) {
           ],
         ]
       : []),
-    ["Reported claims", file.claimCount ?? "Report missing"],
+    [
+      "Reported claims",
+      file.claimCount ?? "Report missing",
+      "Loss history · p. 1",
+    ],
+    ...(file.lossPeriod
+      ? [
+          [
+            "Loss period",
+            file.lossPeriod.from + " – " + file.lossPeriod.through,
+            "Loss history · p. 1",
+          ],
+          [
+            "Report issued",
+            file.lossPeriod.issued || "Unknown",
+            "Loss history · p. 1",
+          ],
+        ]
+      : []),
+    ...(file.result.authority
+      ? [
+          [
+            "Minimum quote authority",
+            {
+              cuo: "Chief Underwriting Officer",
+              senior: "Senior underwriter",
+              underwriter: "Underwriter",
+            }[file.result.authority],
+            "Subject to guide checks",
+          ],
+        ]
+      : []),
     ...(file.result.propertyUSD !== null
-      ? [["Property value", usd(file.result.propertyUSD)]]
+      ? [
+          [
+            "Property value",
+            usd(file.result.propertyUSD),
+            file.verified
+              ? "Confirmed broker reply"
+              : "Schedule · " + file.scheduleSource,
+          ],
+        ]
       : []),
   ]
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-4 tabular-nums">
-      {facts.map(([term, value]) => (
+      {facts.map(([term, value, source]) => (
         <div key={term}>
           <dt className="text-xs text-muted-foreground">{term}</dt>
-          <dd className="mt-1 font-medium">{value}</dd>
+          <dd className="mt-1 font-medium">
+            {value}
+            <span className="block text-xs font-normal text-muted-foreground">
+              {source ?? "Application · p. 1"}
+            </span>
+          </dd>
         </div>
       ))}
     </dl>
@@ -229,10 +292,12 @@ function Review({ file }: { file: Submission }) {
         : result.issues.includes("MISSING_LOSS_RUNS")
           ? "The broker is waiting for the prior carrier’s report. Keep this file on hold until the report arrives."
           : result.finding === "SENIOR_REVIEW"
-            ? "The requested amount exceeds the demo guide limit. An underwriter should review the authority needed."
-            : result.finding === "OUTSIDE_GUIDE"
-              ? "The declared operation falls outside the guide. An underwriter must assess the exclusion."
-              : "All required evidence is present. The requested limits are within the demo guide."
+            ? "The property total exceeds $10M. Only a senior underwriter or the Chief Underwriting Officer may quote."
+            : result.finding === "CUO_REVIEW"
+              ? "Above $50M, only the Chief Underwriting Officer may quote."
+              : result.finding === "REFERRAL_REQUIRED"
+                ? "A guide exception requires a human referral. No referral has been made."
+                : "All required evidence is present. The requested limits are within the demo guide."
   return (
     <div className="flex flex-col gap-5">
       <Alert role="status">
@@ -324,7 +389,9 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
           <ol className="flex flex-col gap-5 leading-relaxed">
             {file.imported ? (
               <li>
-                <h3 className="font-semibold">Imported by {assistant.name}</h3>
+                <h3 className="font-semibold">
+                  Imported by {file.imported.remote?.author ?? assistant.name}
+                </h3>
                 <p className="text-muted-foreground">
                   {new Date(file.imported.receivedAt).toLocaleString()} ·{" "}
                   {file.files.length} files{" "}
@@ -367,7 +434,9 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
                 No underwriting decision recorded
               </h3>
               <p className="text-muted-foreground">
-                This demo history lasts until you refresh the page.
+                {file.imported?.remote
+                  ? "The original documents and review are saved in the shared inbox."
+                  : "This demo history lasts until you refresh the page."}
               </p>
             </li>
           </ol>

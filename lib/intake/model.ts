@@ -1,6 +1,7 @@
-import type { Facts } from "../../reference/appetite.ts"
+import type { Facts, LossPeriod } from "../../reference/appetite.ts"
 
 export type Attachment = {
+  hash: string
   title: string
   filename: string
   kind: "application" | "schedule" | "loss" | "note" | "other"
@@ -18,6 +19,9 @@ export type Packet = {
   scheduleSource: string
   glUSD: number | null
   revenueUSD: number | null
+  lossPeriod: LossPeriod | null
+  states: string[]
+  construction: string
   claimCount: number | null
   reference: string
   attachments: Attachment[]
@@ -28,6 +32,13 @@ export type Packet = {
 export type Imported = {
   id: string
   packet: Packet
+  remote?: {
+    author: string
+    reviewId: string
+    reviewedOn: string
+    docs: Record<string, string>
+    result: ReturnType<typeof import("../../reference/appetite.ts").evaluate>
+  }
   receivedAt: string
   files: File[]
 }

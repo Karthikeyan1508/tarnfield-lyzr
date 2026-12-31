@@ -1,5 +1,5 @@
 import type { Imported, Packet } from "./intake/model.ts"
-import { evaluate } from "../reference/appetite.ts"
+import { evaluate, demoDate } from "../reference/appetite.ts"
 import samples from "./samples.json" with { type: "json" }
 
 export const assistant = { name: "Anika Roy", id: "demo-assistant" }
@@ -18,7 +18,11 @@ export function prepare(sample: Sample, verification?: Verification) {
   const result = evaluate({
     coverage: property ? "both" : "gl",
     operation: sample.industry,
-    lossReportVerified: claimCount !== null,
+    claimCount,
+    lossPeriod: sample.lossPeriod ?? reply?.lossPeriod ?? null,
+    reviewDate: demoDate,
+    states: sample.sites.map((site) => site.city.slice(-2)),
+    construction: sample.construction ?? "",
     applicationUSD: sample.applicationUSD,
     scheduleUSD,
     glUSD: sample.glUSD,
@@ -55,6 +59,7 @@ export function prepare(sample: Sample, verification?: Verification) {
     : []
   return {
     ...sample,
+    lossPeriod: sample.lossPeriod ?? reply?.lossPeriod ?? null,
     claimCount,
     scheduleUSD,
     result,
@@ -78,17 +83,26 @@ function routing(result: ReturnType<typeof evaluate>) {
       : held
         ? "Check missing evidence"
         : result.ruleIds.includes("E-01")
-          ? "Review excluded operation"
+          ? "Refer operation exception"
           : result.ruleIds.includes("G-02")
-            ? "Review liability limit"
-            : result.ruleIds.includes("P-10")
-              ? "Review property limit"
-              : "Standard underwriting review"
+            ? "Refer liability exception"
+            : result.requiresReferral
+              ? "Refer property exception"
+              : result.authority === "cuo"
+                ? "Route to chief underwriter"
+                : result.ruleIds.includes("P-10")
+                  ? "Review property limit"
+                  : "Standard underwriting review"
 
   return { held, action }
 }
 
 const issueDescriptions: Record<string, string> = {
+  MISSING_CONSTRUCTION: "Confirm construction for all locations.",
+  MISSING_STATE: "Confirm the state for each location.",
+  SHORT_LOSS_PERIOD: "Request five full years of continuous loss history.",
+  STALE_LOSS_REPORT: "Request a loss report issued within 90 days.",
+  INVALID_LOSS_DATES: "Check the issue date and reporting period.",
   MISSING_COVERAGE: "Confirm the coverage requested on the application.",
   MISSING_OPERATION: "Confirm the applicant’s primary operation.",
   MISSING_LOSS_RUNS: "Obtain a loss report, even if there were no claims.",
@@ -98,16 +112,26 @@ const issueDescriptions: Record<string, string> = {
   VALUE_CONFLICT: "Confirm the correct property value with the broker.",
 }
 
-export function assess(packet: Packet) {
-  const result = evaluate({
-    coverage: packet.coverage,
-    operation: packet.industry,
-    lossReportVerified: packet.claimCount !== null,
-    applicationUSD: packet.applicationUSD,
-    scheduleUSD: packet.scheduleUSD,
-    glUSD: packet.glUSD,
-    openIssues: packet.issues,
-  })
+export function assess(
+  packet: Packet,
+  reviewDate = demoDate,
+  snapshot?: ReturnType<typeof evaluate>
+) {
+  const result =
+    snapshot ??
+    evaluate({
+      coverage: packet.coverage,
+      operation: packet.industry,
+      claimCount: packet.claimCount,
+      reviewDate,
+      lossPeriod: packet.lossPeriod,
+      construction: packet.construction,
+      states: packet.states,
+      applicationUSD: packet.applicationUSD,
+      scheduleUSD: packet.scheduleUSD,
+      glUSD: packet.glUSD,
+      openIssues: packet.issues,
+    })
   return {
     result,
     ...routing(result),
@@ -125,7 +149,11 @@ export function assess(packet: Packet) {
 
 export function prepareImport(record: Imported) {
   const { packet } = record
-  const checked = assess(packet)
+  const checked = assess(
+    packet,
+    record.remote?.reviewedOn,
+    record.remote?.result
+  )
   return {
     ...packet,
     ...checked,
@@ -133,12 +161,14 @@ export function prepareImport(record: Imported) {
     ageHours: 0,
     files: packet.attachments.map((attachment, i) => ({
       ...attachment,
-      file: record.files[i],
+      file: record.remote ? undefined : record.files[i],
+      documentId: record.remote?.docs[attachment.hash],
     })),
     verified: undefined,
     reply: undefined,
     replyFiles: [],
     imported: {
+      remote: record.remote,
       receivedAt: record.receivedAt,
       reference: packet.reference,
       messages: checked.messages,
@@ -148,7 +178,13 @@ export function prepareImport(record: Imported) {
 
 export type CaseDocument =
   | { title: string; url: string }
-  | { title: string; filename: string; source: string; file: File }
+  | {
+      title: string
+      filename: string
+      source: string
+      file?: File
+      documentId?: string
+    }
 export type Submission =
   ReturnType<typeof prepare> | ReturnType<typeof prepareImport>
 export { samples }

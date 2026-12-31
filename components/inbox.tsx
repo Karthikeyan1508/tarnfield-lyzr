@@ -129,7 +129,9 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
       <TableHeader className="bg-muted/60">
         <TableRow>
           <TableHead className="pl-4 sm:pl-6">Applicant</TableHead>
-          <TableHead className="hidden lg:table-cell">Coverage</TableHead>
+          <TableHead className="hidden lg:table-cell">
+            Broker · Policy start
+          </TableHead>
           <TableHead className="hidden sm:table-cell">Status</TableHead>
           <TableHead className="hidden md:table-cell">Next step</TableHead>
           <TableHead
@@ -143,7 +145,8 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
               onClick={reverse}
               title={oldest ? "Show newest first" : "Show oldest first"}
             >
-              Age <Arrow data-icon="inline-end" />
+              {rows.some((row) => row.imported?.remote) ? "Received" : "Age"}{" "}
+              <Arrow data-icon="inline-end" />
             </Button>
           </TableHead>
           <TableHead className="w-12 pr-4 sm:pr-6">
@@ -173,8 +176,12 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                       <span aria-hidden>·</span>
                       {file.files.length +
                         (file.verified ? file.replyFiles.length : 0)}{" "}
-                      files
+                      files · {file.coverage}
                     </span>
+                  </span>
+                  <span className="text-xs text-muted-foreground lg:hidden">
+                    {file.sender.split("<")[0] || "Unknown broker"} ·{" "}
+                    {file.effectiveDate || "Start unknown"}
                   </span>
                   <span className="mt-1 sm:hidden">
                     <CaseStatus held={file.held} />
@@ -186,7 +193,12 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
               </div>
             </TableCell>
             <TableCell className="hidden lg:table-cell">
-              {file.coverage}
+              <div className="max-w-48 truncate font-medium">
+                {file.sender.split("<")[0] || "Unknown broker"}
+              </div>
+              <div className="mt-1 text-xs text-muted-foreground">
+                {file.effectiveDate || "Start unknown"}
+              </div>
             </TableCell>
             <TableCell className="hidden sm:table-cell">
               <CaseStatus held={file.held} />
@@ -195,7 +207,14 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
               {file.action}
             </TableCell>
             <TableCell className="text-muted-foreground tabular-nums">
-              {file.imported ? "New" : file.ageHours + "h"}
+              {file.imported?.remote
+                ? new Date(file.imported.receivedAt).toLocaleDateString(
+                    "en-US",
+                    { month: "short", day: "numeric" }
+                  )
+                : file.imported
+                  ? "New"
+                  : file.ageHours + "h"}
             </TableCell>
             <TableCell className="pr-3 sm:pr-5">
               <Button
@@ -218,16 +237,24 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
   )
 }
 
-export function Inbox() {
+export function Inbox({
+  staff,
+  initial,
+}: {
+  staff?: { role: string }
+  initial: Imported[]
+}) {
   const [query, setQuery] = useState("")
   const [tab, setTab] = useState("all")
   const [oldest, setOldest] = useState(true)
   const [selected, setSelected] = useState<string | null>(null)
   const [notes, setNotes] = useState<Record<string, Verification>>({})
-  const [imports, setImports] = useState<Imported[]>([])
+  const [imports, setImports] = useState<Imported[]>(initial)
   const cases = [
     ...imports.map(prepareImport),
-    ...samples.map((sample) => prepare(sample, notes[sample.id])),
+    ...(staff
+      ? []
+      : samples.map((sample) => prepare(sample, notes[sample.id]))),
   ]
   const current = cases.find((row) => row.id === selected)
   const groups = [
@@ -258,8 +285,13 @@ export function Inbox() {
         row.sender,
       ].some((value) => value.toLowerCase().includes(needle))
     )
-    .sort((a, b) =>
-      oldest ? b.ageHours - a.ageHours : a.ageHours - b.ageHours
+    .sort(
+      (a, b) =>
+        (oldest ? 1 : -1) *
+        (b.ageHours - a.ageHours ||
+          (a.imported?.receivedAt ?? "").localeCompare(
+            b.imported?.receivedAt ?? ""
+          ))
     )
   const reset = () => {
     setQuery("")
@@ -287,15 +319,17 @@ export function Inbox() {
             <span className="sm:hidden">Review</span>
             <ArrowRight data-icon="inline-end" />
           </Button>
-          <IntakeDialog
-            previous={imports}
-            onCreate={(record) => {
-              setImports((previous) => [record, ...previous])
-              reset()
-              setOldest(false)
-              setSelected(record.id)
-            }}
-          />
+          {(!staff || staff.role === "assistant") && (
+            <IntakeDialog
+              connected={!!staff}
+              previous={imports}
+              onCreate={(record) => {
+                setImports((previous) => [record, ...previous])
+                reset()
+                setSelected(record.id)
+              }}
+            />
+          )}
         </div>
       </div>
       <Tabs
@@ -364,7 +398,11 @@ export function Inbox() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <FlaskConical className="size-3.5" />
-                  {imports.length ? "Session only" : "Sample data"}
+                  {staff
+                    ? "Shared inbox"
+                    : imports.length
+                      ? "Session only"
+                      : "Sample data"}
                 </span>
               </div>
             </div>

@@ -28,6 +28,12 @@
     "reply": {
       "body": "The application used an old valuation. We confirm the three locations in the attached schedule from our initial submission total $12,000,000. Please use that value in place of $9,800,000. No other field has changed.",
       "confirmedUSD": 12000000
+    },
+    "construction": "Masonry",
+    "lossPeriod": {
+      "from": "2021-12-01",
+      "through": "2026-11-30",
+      "issued": "2026-12-10"
     }
   },
   {
@@ -55,7 +61,13 @@
     "claimCount": 0,
     "applicationUSD": 10000000,
     "glUSD": 2000000,
-    "revenueUSD": 17200000
+    "revenueUSD": 17200000,
+    "construction": "Masonry",
+    "lossPeriod": {
+      "from": "2021-12-01",
+      "through": "2026-11-30",
+      "issued": "2026-12-10"
+    }
   },
   {
     "id": "TF-1044",
@@ -85,8 +97,14 @@
     "revenueUSD": 11400000,
     "reply": {
       "body": "Please find the outstanding loss report attached. There were no claims in the period.",
-      "claimCount": 0
-    }
+      "claimCount": 0,
+      "lossPeriod": {
+        "from": "2021-12-01",
+        "through": "2026-11-30",
+        "issued": "2026-12-22"
+      }
+    },
+    "construction": "Masonry"
   },
   {
     "id": "TF-1045",
@@ -113,7 +131,13 @@
     "claimCount": 1,
     "applicationUSD": 7600000,
     "glUSD": 1000000,
-    "revenueUSD": 20900000
+    "revenueUSD": 20900000,
+    "construction": "Masonry",
+    "lossPeriod": {
+      "from": "2021-12-01",
+      "through": "2026-11-30",
+      "issued": "2026-12-10"
+    }
   },
   {
     "id": "TF-1046",
@@ -124,6 +148,11 @@
     "claimCount": 0,
     "applicationUSD": null,
     "glUSD": 3000000,
-    "revenueUSD": 9300000
+    "revenueUSD": 9300000,
+    "lossPeriod": {
+      "from": "2021-12-01",
+      "through": "2026-11-30",
+      "issued": "2026-12-10"
+    }
   }
 ]
