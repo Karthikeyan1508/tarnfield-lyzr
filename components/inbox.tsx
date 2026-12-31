@@ -11,6 +11,8 @@ import {
   SearchX,
   X,
 } from "lucide-react"
+import { IntakeDialog } from "@/components/intake-dialog"
+import type { Imported } from "@/lib/intake/model"
 import { CaseStatus, IndustryMark } from "@/components/case-labels"
 import { SubmissionReview } from "@/components/submission-review"
 import { Badge } from "@/components/ui/badge"
@@ -42,6 +44,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   prepare,
+  prepareImport,
   samples,
   type Submission,
   type Verification,
@@ -161,7 +164,7 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                   <IndustryMark industry={file.industry} />
                 </span>
                 <div className="flex min-w-0 flex-col items-start gap-1">
-                  <span className="font-semibold tracking-tight">
+                  <span className="font-semibold tracking-tight wrap-anywhere">
                     {file.name}
                   </span>
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -192,7 +195,7 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
               {file.action}
             </TableCell>
             <TableCell className="text-muted-foreground tabular-nums">
-              {file.ageHours}h
+              {file.imported ? "New" : file.ageHours + "h"}
             </TableCell>
             <TableCell className="pr-3 sm:pr-5">
               <Button
@@ -221,7 +224,11 @@ export function Inbox() {
   const [oldest, setOldest] = useState(true)
   const [selected, setSelected] = useState<string | null>(null)
   const [notes, setNotes] = useState<Record<string, Verification>>({})
-  const cases = samples.map((sample) => prepare(sample, notes[sample.id]))
+  const [imports, setImports] = useState<Imported[]>([])
+  const cases = [
+    ...imports.map(prepareImport),
+    ...samples.map((sample) => prepare(sample, notes[sample.id])),
+  ]
   const current = cases.find((row) => row.id === selected)
   const groups = [
     { id: "all", name: "All submissions", short: "All", rows: cases },
@@ -241,9 +248,15 @@ export function Inbox() {
   const needle = query.trim().toLowerCase()
   const result = (groups.find((group) => group.id === tab)?.rows ?? [])
     .filter((row) =>
-      [row.id, row.name, row.industry, row.action, row.coverage].some((value) =>
-        value.toLowerCase().includes(needle)
-      )
+      [
+        row.id,
+        row.name,
+        row.industry,
+        row.action,
+        row.coverage,
+        row.imported?.reference ?? "",
+        row.sender,
+      ].some((value) => value.toLowerCase().includes(needle))
     )
     .sort((a, b) =>
       oldest ? b.ageHours - a.ageHours : a.ageHours - b.ageHours
@@ -255,7 +268,7 @@ export function Inbox() {
 
   return (
     <div className="flex flex-col gap-7 sm:gap-9">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-1.5">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Submission inbox
@@ -264,14 +277,26 @@ export function Inbox() {
             Commercial property and general liability
           </p>
         </div>
-        <Button
-          disabled={!result.length}
-          onClick={() => setSelected(result[0].id)}
-        >
-          <span className="hidden sm:inline">Review next</span>
-          <span className="sm:hidden">Review</span>
-          <ArrowRight data-icon="inline-end" />
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            disabled={!result.length}
+            onClick={() => setSelected(result[0].id)}
+          >
+            <span className="hidden sm:inline">Review next</span>
+            <span className="sm:hidden">Review</span>
+            <ArrowRight data-icon="inline-end" />
+          </Button>
+          <IntakeDialog
+            previous={imports}
+            onCreate={(record) => {
+              setImports((previous) => [record, ...previous])
+              reset()
+              setOldest(false)
+              setSelected(record.id)
+            }}
+          />
+        </div>
       </div>
       <Tabs
         value={tab}
@@ -323,7 +348,7 @@ export function Inbox() {
                     <EmptyDescription>
                       {needle
                         ? "Try a business name, industry or submission ID."
-                        : "All five files are ready for an underwriter."}
+                        : "There are no cases here right now."}
                     </EmptyDescription>
                   </EmptyHeader>
                   <EmptyContent>
@@ -339,7 +364,7 @@ export function Inbox() {
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <FlaskConical className="size-3.5" />
-                  Sample data
+                  {imports.length ? "Session only" : "Sample data"}
                 </span>
               </div>
             </div>

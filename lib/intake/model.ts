@@ -1,0 +1,65 @@
+import type { Facts } from "../../reference/appetite.ts"
+
+export type Attachment = {
+  title: string
+  filename: string
+  kind: "application" | "schedule" | "loss" | "note" | "other"
+  source: string
+}
+
+export type Packet = {
+  name: string
+  industry: string
+  sender: string
+  effectiveDate: string
+  coverage: Facts["coverage"]
+  applicationUSD: number | null
+  scheduleUSD: number | null
+  scheduleSource: string
+  glUSD: number | null
+  revenueUSD: number | null
+  claimCount: number | null
+  reference: string
+  attachments: Attachment[]
+  issues: string[]
+  fingerprint: string
+}
+
+export type Imported = {
+  id: string
+  packet: Packet
+  receivedAt: string
+  files: File[]
+}
+
+export function checkSelection(files: File[]) {
+  if (!files.length) return "Select at least one document."
+  if (files.length > 6) return "Choose up to six files for one applicant."
+  if (files.reduce((sum, f) => sum + f.size, 0) > 15 * 1024 * 1024)
+    return "Keep the packet under 15 MB."
+  const names = new Set<string>()
+  for (const f of files) {
+    if (!/\.(pdf|xlsx|txt)$/i.test(f.name))
+      return f.name + " is unsupported. Choose PDF, XLSX or TXT."
+    if (!f.size) return f.name + " is empty. Choose a file with content."
+    if (f.size > 5 * 1024 * 1024) return f.name + " exceeds 5 MB."
+    if (names.has(f.name.toLowerCase()))
+      return "A file named " + f.name + " is already included."
+    names.add(f.name.toLowerCase())
+  }
+}
+
+export function newRecord(
+  packet: Packet,
+  files: File[],
+  previous: Imported[]
+): Imported {
+  if (previous.some((row) => row.packet.fingerprint === packet.fingerprint))
+    throw new Error("These documents are already in your inbox.")
+  return {
+    id: "IN-" + (1001 + previous.length),
+    packet,
+    files,
+    receivedAt: new Date().toISOString(),
+  }
+}

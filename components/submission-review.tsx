@@ -5,6 +5,7 @@ import {
   CircleAlert,
   ClipboardCheck,
   ExternalLink,
+  Download,
   FileSpreadsheet,
   FileText,
   Mail,
@@ -39,6 +40,7 @@ import { Textarea } from "@/components/ui/textarea"
 import {
   assistant,
   usd,
+  type CaseDocument,
   type Submission,
   type Verification,
 } from "@/lib/submissions"
@@ -46,35 +48,60 @@ import { guide } from "@/reference/appetite"
 
 type ReviewProps = { file: Submission; onVerify: (entry: Verification) => void }
 
-function Documents({ files }: { files: Submission["files"] }) {
+function downloadSource(file: File) {
+  const url = URL.createObjectURL(
+    new Blob([file], { type: "application/octet-stream" })
+  )
+  const link = document.createElement("a")
+  link.download = file.name
+  link.href = url
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+function Documents({ files }: { files: CaseDocument[] }) {
   return (
     <ul className="divide-y">
-      {files.map(({ title, url }) => {
-        const Icon = url.endsWith("xlsx")
+      {files.map((doc) => {
+        const title = doc.title
+        const filename = "url" in doc ? doc.url.split("/").pop()! : doc.filename
+        const Icon = filename.toLowerCase().endsWith("xlsx")
           ? FileSpreadsheet
-          : url.endsWith("txt")
+          : filename.toLowerCase().endsWith("txt")
             ? Mail
             : FileText
         return (
-          <li key={url} className="flex items-center gap-3 py-3">
+          <li key={filename} className="flex items-center gap-3 py-3">
             <Icon className="size-5 text-muted-foreground" />
             <div className="min-w-0 flex-1">
               <p className="font-medium">{title}</p>
               <p className="truncate text-xs text-muted-foreground">
-                {url.split("/").pop()}
+                {filename}
+                {"source" in doc ? " · " + doc.source : ""}
               </p>
             </div>
-            <Button
-              variant="outline"
-              size="sm"
-              nativeButton={false}
-              render={
-                <a href={url} target="_blank" rel="noopener noreferrer" />
-              }
-              aria-label={"Open " + title}
-            >
-              Open <ExternalLink data-icon="inline-end" />
-            </Button>
+            {"file" in doc ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => downloadSource(doc.file)}
+                aria-label={"Download " + filename}
+              >
+                Download <Download data-icon="inline-end" />
+              </Button>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                nativeButton={false}
+                render={
+                  <a href={doc.url} target="_blank" rel="noopener noreferrer" />
+                }
+                aria-label={"Open " + title}
+              >
+                Open <ExternalLink data-icon="inline-end" />
+              </Button>
+            )}
           </li>
         )
       })}
@@ -156,9 +183,19 @@ function VerifyReply({ file, onVerify }: ReviewProps) {
 function Facts({ file }: { file: Submission }) {
   const facts = [
     ["Coverage", file.coverage],
-    ["Effective date", "February 1, 2027"],
-    ["Annual revenue", usd(file.revenueUSD)],
-    ["GL per occurrence", usd(file.glUSD)],
+    ["Effective date", file.effectiveDate || "Unknown"],
+    [
+      "Annual revenue",
+      file.revenueUSD === null ? "Unknown" : usd(file.revenueUSD),
+    ],
+    ...(file.coverage !== "Property"
+      ? [
+          [
+            "GL per occurrence",
+            file.glUSD === null ? "Unknown" : usd(file.glUSD),
+          ],
+        ]
+      : []),
     ["Reported claims", file.claimCount ?? "Report missing"],
     ...(file.result.propertyUSD !== null
       ? [["Property value", usd(file.result.propertyUSD)]]
@@ -183,17 +220,19 @@ function Review({ file }: { file: Submission }) {
     scheduleUSD !== null &&
     applicationUSD !== scheduleUSD
   const summary =
-    result.issues.includes("VALUE_CONFLICT") && conflict
-      ? "The two sources differ by " +
-        usd(Math.abs(applicationUSD - scheduleUSD)) +
-        ". Confirm the correct amount with the broker."
-      : result.issues.includes("MISSING_LOSS_RUNS")
-        ? "The broker is waiting for the prior carrier’s report. Keep this file on hold until the report arrives."
-        : result.finding === "SENIOR_REVIEW"
-          ? "The requested amount exceeds the demo guide limit. An underwriter should review the authority needed."
-          : result.finding === "OUTSIDE_GUIDE"
-            ? "The declared operation falls outside the guide. An underwriter must assess the exclusion."
-            : "All required evidence is present. The requested limits are within the demo guide."
+    file.imported && file.held
+      ? file.imported.messages.join(" ")
+      : result.issues.includes("VALUE_CONFLICT") && conflict
+        ? "The two sources differ by " +
+          usd(Math.abs(applicationUSD - scheduleUSD)) +
+          ". Confirm the correct amount with the broker."
+        : result.issues.includes("MISSING_LOSS_RUNS")
+          ? "The broker is waiting for the prior carrier’s report. Keep this file on hold until the report arrives."
+          : result.finding === "SENIOR_REVIEW"
+            ? "The requested amount exceeds the demo guide limit. An underwriter should review the authority needed."
+            : result.finding === "OUTSIDE_GUIDE"
+              ? "The declared operation falls outside the guide. An underwriter must assess the exclusion."
+              : "All required evidence is present. The requested limits are within the demo guide."
   return (
     <div className="flex flex-col gap-5">
       <Alert role="status">
@@ -210,12 +249,27 @@ function Review({ file }: { file: Submission }) {
               <dd className="font-medium">{usd(applicationUSD)}</dd>
             </div>
             <div className="flex flex-wrap justify-between gap-1 py-3">
-              <dt>Schedule · Locations!F10</dt>
+              <dt>Schedule · {file.scheduleSource}</dt>
               <dd className="font-medium">{usd(scheduleUSD)}</dd>
             </div>
           </dl>
         </div>
       )}
+      {file.imported &&
+        !conflict &&
+        file.held &&
+        (applicationUSD !== null || scheduleUSD !== null) && (
+          <div>
+            <h3 className="font-semibold">Property evidence</h3>
+            <p>
+              Application ·{" "}
+              {applicationUSD === null ? "Missing" : usd(applicationUSD)}
+            </p>
+            <p>
+              Schedule · {scheduleUSD === null ? "Missing" : usd(scheduleUSD)}
+            </p>
+          </div>
+        )}
       <Facts file={file} />
       <Separator />
       <section className="flex flex-col gap-3">
@@ -244,9 +298,12 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
           </span>
           <CaseStatus held={file.held} />
         </div>
-        <SheetTitle>{file.name}</SheetTitle>
+        <SheetTitle className="wrap-anywhere">{file.name}</SheetTitle>
         <SheetDescription>
-          {file.industry} · Summit Insurance Brokers
+          {file.industry || "Operations unknown"} ·{" "}
+          {file.imported
+            ? file.sender || "Broker unknown"
+            : "Summit Insurance Brokers"}
         </SheetDescription>
       </SheetHeader>
       <Tabs defaultValue="review" className="min-h-0 flex-1 gap-0">
@@ -265,13 +322,25 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
         </TabsContent>
         <TabsContent value="history" className="overflow-y-auto p-5 sm:p-6">
           <ol className="flex flex-col gap-5 leading-relaxed">
-            <li>
-              <h3 className="font-semibold">Received from Jordan Lee</h3>
-              <p className="text-muted-foreground">
-                {file.files.length} files including the broker email · Summit
-                Insurance Brokers
-              </p>
-            </li>
+            {file.imported ? (
+              <li>
+                <h3 className="font-semibold">Imported by {assistant.name}</h3>
+                <p className="text-muted-foreground">
+                  {new Date(file.imported.receivedAt).toLocaleString()} ·{" "}
+                  {file.files.length} files{" "}
+                  {file.imported.reference && "· " + file.imported.reference}
+                </p>
+                <p>Checked using the demo document templates.</p>
+              </li>
+            ) : (
+              <li>
+                <h3 className="font-semibold">Received from Jordan Lee</h3>
+                <p className="text-muted-foreground">
+                  {file.files.length} files including the broker email · Summit
+                  Insurance Brokers
+                </p>
+              </li>
+            )}
             {file.verified && (
               <li>
                 <h3 className="font-semibold">
@@ -309,7 +378,9 @@ export function SubmissionReview({ file, onVerify }: ReviewProps) {
           <VerifyReply file={file} onVerify={onVerify} />
         ) : (
           <p className="text-sm text-muted-foreground">
-            Awaiting a human underwriter’s decision.
+            {file.held
+              ? "On hold for an assistant to check the evidence."
+              : "Awaiting a human underwriter’s decision."}
           </p>
         )}
         <SheetClose render={<Button variant="outline" />}>

@@ -1,8 +1,8 @@
 # Tarnfield · Submission inbox
 
-The first frontend milestone for Tarnfield Commercial Insurance, a fictional US property and general liability insurer. An assistant checks the evidence that arrived from a broker. A human underwriter owns every quote, decline or referral.
+The document intake and review workspace for Tarnfield Commercial Insurance, a fictional US property and general liability insurer. An assistant checks the evidence that arrived from a broker. A human underwriter owns every quote, decline or referral.
 
-This build uses five synthetic files, a fictional appetite guide and an interactive assistant workflow. The sample documents are real files. Their structured values are supplied as fixtures. This version has no live AI, mailbox, database, authentication, policy system or underwriting decision endpoint.
+This build starts with five synthetic cases and a fictional appetite guide. Those five cases have prefilled facts. The new submission flow reads PDF, XLSX and TXT files in a browser worker. This version has no live AI, mailbox, database, authentication, policy system or underwriting decision endpoint.
 
 ## Run it on your computer
 
@@ -21,6 +21,36 @@ Open [http://localhost:3000](http://localhost:3000) or the address that Next.js 
 2. `npm ci` installs the exact dependencies recorded in package-lock.json. The source archive excludes machine-specific dependencies and build caches. A first install needs access to the npm registry.
 3. `npm run dev` starts Next.js. Saving a component while this process runs updates the page. No API key is needed.
 4. Search by name, submission ID, coverage, operation or action. Press `/` to focus the search box. Escape clears it. The Age heading switches between oldest and newest first. The moon button or D toggles the color theme.
+
+## Phase 2 — Import a new submission
+
+This phase turns a packet of documents into a reviewable case. Use synthetic data only. The new files stay in this browser tab. Refreshing removes imported cases, their files and all temporary history. No account, API key or background service is required.
+
+### Try the four-file example
+
+1. Click **New submission** and **Try sample packet**. The browser fetches the four files from `public/demo/intake`. This button sends them through the same reader that handles files selected from disk.
+2. Check the applicant, the source labels and the amounts. Birchway Office Supply requests combined coverage effective April 1, 2027. The application states $8,400,000. The reader adds the buildings and contents in rows 7–9 of the Locations sheet to get $10,800,000.
+3. The $2,400,000 difference puts the case on hold. The higher amount would also cross the fictional senior-review limit. The guide waits for the discrepancy to be resolved before applying the limit.
+4. Click **Add to inbox**. The first new case gets the local identifier IN-1001. The original broker reference TF-1047 remains in History. Review the amounts in the open panel, download the originals under Files, and return to the inbox. Search for Birchway or the broker reference.
+5. Try the sample again. **Back to files** lets you remove a document and read the reduced packet. Removing the loss report should surface an additional warning. Re-adding the exact same set of files is blocked.
+6. To test the actual file picker, select **Choose files** or drop a set from one of the numbered folders under `public/demo/submissions`. Each folder represents a different applicant. Up to six files are accepted, 5 MB each and 15 MB combined. Do not upload a ZIP.
+
+### How intake works
+
+| Stage | What happens |
+| --- | --- |
+| Select | `components/intake-dialog.tsx` uses shadcn Dialog, Field, Input, Button and Alert. It lets the user review and remove files before accepting an import. |
+| Check | `lib/intake/model.ts` validates file types, counts, names and sizes. A fingerprint over the file contents catches repeat imports even if files have been renamed or reordered. The five original examples are independent of the imported records. |
+| Read | `lib/intake/client.ts` launches a web worker to keep parsing off the UI thread. Cancelling a read stops the worker. A 30-second timeout limits waiting. |
+| Extract | `lib/intake/reader.ts` reads text from the first PDF page with unpdf. It reads XLSX values with read-excel-file, adds the source columns independently and compares available cached totals. A UTF-8 text note can provide the broker sender and reference. |
+| Reconcile | Conflicting applicant names or recognized reference numbers stop the import. A missing field, unfamiliar layout or unresolved amount triggers human review. The assistant can supply an applicant name to file an otherwise unidentified packet on hold. |
+| Review | `lib/submissions.ts` applies the same guide to new evidence and demo data. Only after the assistant selects **Add to inbox** does the record appear in the queue. Original files remain available for download in that tab. |
+
+### Supported layouts and boundaries
+
+- PDF applications use the labels in the included template, such as Legal name, Primary operations, Requested coverage and Total property value. Loss reports use Loss history, Lines covered and Reported claims. Only page 1 is parsed. Extra pages, unrecognized PDFs and scans require manual review. Encrypted and unreadable files may be rejected.
+- XLSX schedules use a Locations sheet with the applicant and reference above the header, locations in column B, building and contents values in D and E, and a Total property value row. No formulas or macros are executed. Currency amounts use whole US dollars. TXT files are plain broker notes.
+- This is deterministic template parsing. OCR, arbitrary broker layouts, real agent calls, document storage, complete audit history, and a follow-up workflow for newly imported cases are future work. The sample reply feature belongs to the original Atlas and Harbor examples only.
 
 ## Walk through a real review problem
 
@@ -78,7 +108,7 @@ npm run build
 npm start
 ```
 
-The tests check the exact limits and a dollar above them, incomplete evidence, rule precedence, document paths and the two corrections. Type checking catches mismatched data shapes. Lint checks the Next.js and React source. The build compiles the production app. Start the production server after stopping the development server.
+The tests parse all six sample packets from the original files. They cover duplicate imports, mismatched applicants, invalid file types, missing reports, the exact limits and a dollar above them, incomplete evidence, rule precedence, document paths and the two corrections. Type checking catches mismatched data shapes. Lint checks the Next.js and React source. The build compiles the production app. Start the production server after stopping the development server.
 
 For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and serve `out/`. Use the normal server build for future API routes.
 
@@ -92,14 +122,14 @@ For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and s
 | TF-1045 | Tower crane rental with operators | Flag an operation outside the demo guide for a human. |
 | TF-1046 | $3M general liability only | Flag the GL limit. No property schedule is needed. |
 
-- All names, timings, files, replies and limits are synthetic. Age is a fixed demo value in hours. GL means general liability. Amounts are whole US dollars. Every sample requests February 1, 2027 as its effective date.
+- All names, timings, files, replies and limits are synthetic. Age is a fixed demo value in hours. Cases imported during the session display New. GL means general liability. Amounts are whole US dollars. The five prefilled cases request February 1, 2027. Birchway requests April 1, 2027.
 - Anika Roy is a fixed assistant persona. This browser session cannot prove a user's identity. Verification notes are temporary. History is a demonstration of what to record and does not provide a durable audit trail.
 - A broker reply is already available in each incomplete example. The interface can simulate an assistant checking that reply. It cannot read a live mailbox, send requests or modify a policy.
 - The fictional guide is versioned as demo-1.0. The review recommendation is computed from explicit checks. No production underwriting guidance is implied.
 
 ## Next engineering steps
 
-1. Replace the fixture reader with server-side intake. Store documents privately, parse each file and capture a page or spreadsheet cell for every extracted fact. Treat document text as untrusted input.
+1. Extend intake with private server-side storage, malware screening and authenticated access. Revalidate document contents on the server and capture a page or spreadsheet cell for each extracted fact. Treat document text as untrusted input.
 2. Run the same deterministic checks against validated facts. A real Lyzr agent can draft the evidence-backed underwriting brief from those results. Keep API keys server-side, validate the response and show extraction failures to an assistant.
 3. Authenticate assistants and underwriters separately. Save immutable evidence revisions and record the recommendation, rule version, human actor, decision, reason and time. Only a permitted human underwriter should have access to the decision action.
 4. Test the deployment with new sample documents, verify access for the client and record the walkthrough once the agent and decision workflow are live.
