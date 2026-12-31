@@ -44,7 +44,7 @@ function coverage(text: string): Packet["coverage"] {
   }
 }
 
-async function readSchedule(bytes: Uint8Array) {
+export async function readWorkbook(bytes: Uint8Array) {
   // Inspect the archive directory before expanding the workbook.
   let expanded = 0,
     count = 0
@@ -58,7 +58,11 @@ async function readSchedule(bytes: Uint8Array) {
       return false
     },
   })
-  const sheets = await readExcelFile(bytes)
+  return readExcelFile(bytes)
+}
+
+async function readSchedule(bytes: Uint8Array) {
+  const sheets = await readWorkbook(bytes)
   const sheet = sheets.find((s) => s.sheet === "Locations")
   if (!sheet) return
   const data = sheet.data

@@ -1,3 +1,4 @@
+import type { AgentState } from "./agents/document"
 import type { Imported } from "./intake/model"
 
 export type StaffSession = { name: string; role: string }
@@ -41,4 +42,15 @@ export async function saveSubmission(
 export async function getDocument(id: string, filename: string) {
   const res = await request("download", id)
   return new File([await res.blob()], filename)
+}
+
+export async function documentRead(
+  reviewId: string,
+  start = false
+): Promise<AgentState> {
+  const response = await request(
+    start ? "document-read" : "document-status",
+    reviewId
+  )
+  return response.json()
 }

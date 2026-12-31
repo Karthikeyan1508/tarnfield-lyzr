@@ -8,6 +8,8 @@ import {
   IntakeFailure,
 } from "@/lib/server/workspace"
 
+import { loadAgentState, startRead } from "@/lib/server/document-runs"
+
 export const runtime = "nodejs"
 const cookie = "tarnfield_access"
 const headers = { "Cache-Control": "private, no-store" }
@@ -59,6 +61,16 @@ export async function POST(req: NextRequest) {
           maxAge: 28800,
         })
       return res
+    }
+    if (op === "document-status")
+      return json(await loadAgentState(await req.text(), staff))
+    if (op === "document-read") {
+      if (staff.role !== "assistant")
+        return json(
+          { error: "An assistant must start the document read." },
+          403
+        )
+      return json(await startRead(await req.text(), staff))
     }
     if (op === "download") {
       const bytes = await download(await req.text())

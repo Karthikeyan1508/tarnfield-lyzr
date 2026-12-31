@@ -22,6 +22,21 @@ Open [http://localhost:3000](http://localhost:3000) or the address that Next.js 
 3. `npm run dev` starts Next.js. Saving a component while this process runs updates the page. No API key is needed.
 4. Search by name, submission ID, coverage, operation or action. Press `/` to focus the search box. Escape clears it. The Age heading switches between oldest and newest first. The moon button or D toggles the color theme.
 
+## Phase 4 · Document Intelligence Agent
+
+[Open the Lyzr Studio guide](studio/document-intelligence/SETUP.md). It includes exact builder settings, two sample messages, expected readings, troubleshooting and a file-by-file explanation. This is the first agent. It supports human evidence review. The underwriting brief and broker communication agents are subsequent steps.
+
+1. Set up one private agent using `studio/document-intelligence/instructions.txt` and `schema.json`. Run `birchway.json` and `cedar.json` as test messages in separate Studio sessions.
+2. Set `LYZR_API_KEY` and `LYZR_DOCUMENT_AGENT_ID` in the server environment. Set `LYZR_DOCUMENT_MODEL` to the selected model name for audit. Keep API keys out of Git, shared files and browser bundles.
+3. Run `npm run lyzr:check` to make a single live test request with synthetic data. Success requires a real response with verified source IDs, both property totals and a conflict flag. This command does not change Neon. Regular tests simulate provider responses and never consume credits.
+4. With the server and Neon configured, sign in as an assistant, open a submission in the shared inbox and select **Agent → Run document read**. Only the clicked action starts a model run. Each new run receives an isolated session and no direct email, database or decision tools. Private originals are read from Neon and normalized text and cell values are sent to the agent.
+5. Check the cited results against the originals. An agent finding remains a candidate. The rules engine, the existing review and the decision controls remain independent. An unreadable image still requires OCR or manual review.
+6. For a read-only integration check, run `npm run build` and `npm run lyzr:preflight`. This check requires a saved Birchway sample and the assistant key. It reads the four original documents through the running Next.js app without calling the Lyzr endpoint.
+
+The existing audit_events table stores starts, validated results and failures. A successful run is reused for its review and version. A lock protects concurrent starts for five minutes. When updating the prompt, model or schema, bump the document version, regenerate the samples with `npm run lyzr:examples`, and test before deploying.
+
+The latest verification in [phase-4-checks.txt](docs/phase-4-checks.txt) distinguishes local contract tests, live Neon reads and Lyzr readiness. A configured key alone does not establish a successful agent run.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.
@@ -52,7 +67,7 @@ neon deploy
 - Dana confirmed five years of loss history issued within 90 days, the three TIV authority bands, referral of guide exceptions and human oversight. Policy start date, broker and supporting sources appear in the workbench. The demo uses Eastern dates, whole dollars, a required broker sender and revenue, an application and a property schedule for property risks. GL stands for general liability. The $2M per-occurrence threshold, industry, state and construction lists are fictional.
 - The single guide is demo-2026-Q4. Use a new version when rules change. Report age is measured at intake and checked again at decision time. The current queue displays the original snapshot. A new review and refreshed evidence are necessary if that snapshot expires.
 - Only signed-in assistants can import in shared mode. Access keys are a pilot mechanism. The eight-hour HTTP-only cookie expires in the browser. The underlying staff key remains valid until revoked. The server reads the original files and checks the parsed data. No browser-provided recommendation is trusted.
-- Demo examples and simulated reply verification stay in memory. The live submission, guide, documents, evidence, review and audit events persist. No AI calls, outbound emails, policy updates, live decision screen or automatically generated decisions are included.
+- Demo examples and simulated reply verification stay in memory. The live submission, guide, documents, evidence, review and audit events persist. AI document reads require separate configuration. No outbound emails, policy updates, live decision screen or automatically generated decisions are included.
 - The database enforces additional checks on decision and message inserts. Operational SQL access is privileged. Use synthetic submissions only. Before production use, add identity management, malware scanning, ongoing stale-review handling, monitoring and retention policies.
 
 ## Phase 2 · Explore the offline import demo
@@ -83,7 +98,7 @@ These steps describe the separate sample mode. Use synthetic data only. The new 
 
 - PDF applications use the labels in the included template, such as Legal name, Primary operations, Requested coverage and Total property value. Loss reports use Loss history, Lines covered, Observation period, Report issued and Reported claims. Only page 1 is parsed. Extra pages, unrecognized PDFs and scans require manual review. Encrypted and unreadable files may be rejected.
 - XLSX schedules use a Locations sheet with the applicant and reference above the header, locations in column B, building and contents values in D and E, and a Total property value row. No formulas or macros are executed. Currency amounts use whole US dollars. TXT files are plain broker notes.
-- This is deterministic template parsing. OCR, arbitrary broker layouts, real agent calls and a follow-up workflow for newly imported cases are future work. The sample reply feature belongs to the original Atlas and Harbor examples only.
+- This is deterministic template parsing. OCR and a follow-up workflow for newly imported cases remain future work. The optional Lyzr integration is available in the shared inbox. The sample reply feature belongs to the original Atlas and Harbor examples only.
 
 ## Walk through a real review problem
 

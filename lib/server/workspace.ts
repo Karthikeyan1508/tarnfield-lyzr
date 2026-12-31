@@ -26,7 +26,7 @@ export function mode() {
     return "demo"
   return required.every((k) => process.env[k]) ? "connected" : "incomplete"
 }
-function database() {
+export function database() {
   return neon(process.env.DATABASE_URL!, {
     fetchOptions: { cache: "no-store", signal: AbortSignal.timeout(30000) },
   })
