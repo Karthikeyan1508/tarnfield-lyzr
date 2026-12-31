@@ -1,5 +1,28 @@
 Tarnfield | Phase 4.1 | Document intelligence
 
+2026-12-31 UTC | document-v3 | Authenticated shared inbox
+Tested commit c5a267f with the Next.js production build on loopback, the real
+workspace client and API, a temporary Neon branch with private uploads, and
+live Lyzr inference. The checks exercised the client functions directly.
+They did not test browser rendering or write to production.
+
+PASS Anonymous session, document status and document read returned HTTP 401.
+PASS The branch-only assistant signed in and reloaded the session using an
+     HttpOnly, SameSite=Strict cookie. All eight originals passed integrity
+     checks. Both requests and stored input digests matched the synthetic fixtures.
+PASS Birchway IN-1 retained HOLD. The agent cited 13 facts and flagged both
+     property totals ($8,400,000 on the application and $10,800,000 on the schedule).
+PASS Cedar IN-2 retained STANDARD_REVIEW. The agent cited 13 facts, preserved
+     zero claims and the $2,000,000 GL limit, and flagged no conflicts between
+     the matching $10,000,000 totals.
+PASS Each repeat read returned its original run ID. Each review had one start
+     and one completion. Both reports were available after a fresh sign-in.
+PASS Logout cleared the cookie and the next session request returned HTTP 401.
+     The test assistant was disabled and the local test server stopped.
+     The branch and its read-only storage credential had automatic expiry set.
+PASS Production counts remained at two reviews, eight documents, two audit
+     events, zero agent events, zero decisions and zero broker messages.
+
 document-v3 | Live Lyzr verification with synthetic packets
 Cedar passed with 13 cited facts, equal property totals, zero claims and no conflicts.
 Birchway returned invalid_output on the first check after the prompt change.
