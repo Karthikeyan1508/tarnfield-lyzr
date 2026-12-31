@@ -1,0 +1,321 @@
+"use client"
+
+import { useState } from "react"
+import {
+  CircleAlert,
+  ClipboardCheck,
+  ExternalLink,
+  FileSpreadsheet,
+  FileText,
+  Mail,
+  MailOpen,
+} from "lucide-react"
+import { CaseStatus } from "@/components/case-labels"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Separator } from "@/components/ui/separator"
+import {
+  SheetClose,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Textarea } from "@/components/ui/textarea"
+import {
+  assistant,
+  usd,
+  type Submission,
+  type Verification,
+} from "@/lib/submissions"
+import { guide } from "@/reference/appetite"
+
+type ReviewProps = { file: Submission; onVerify: (entry: Verification) => void }
+
+function Documents({ files }: { files: Submission["files"] }) {
+  return (
+    <ul className="divide-y">
+      {files.map(({ title, url }) => {
+        const Icon = url.endsWith("xlsx")
+          ? FileSpreadsheet
+          : url.endsWith("txt")
+            ? Mail
+            : FileText
+        return (
+          <li key={url} className="flex items-center gap-3 py-3">
+            <Icon className="size-5 text-muted-foreground" />
+            <div className="min-w-0 flex-1">
+              <p className="font-medium">{title}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {url.split("/").pop()}
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              nativeButton={false}
+              render={
+                <a href={url} target="_blank" rel="noopener noreferrer" />
+              }
+              aria-label={"Open " + title}
+            >
+              Open <ExternalLink data-icon="inline-end" />
+            </Button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function VerifyReply({ file, onVerify }: ReviewProps) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState("")
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger render={<Button />}>
+        <MailOpen data-icon="inline-start" />
+        Review sample reply
+      </DialogTrigger>
+      <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Verify broker evidence</DialogTitle>
+          <DialogDescription>
+            {file.id} · Sample reply from Jordan Lee
+          </DialogDescription>
+        </DialogHeader>
+        <div>
+          <blockquote className="rounded-lg bg-muted p-4 leading-relaxed">
+            {file.reply?.body}
+          </blockquote>
+          <Documents files={file.replyFiles} />
+        </div>
+        <form
+          className="flex flex-col gap-5"
+          onSubmit={(event) => {
+            event.preventDefault()
+            if (!reason.trim()) return
+            setOpen(false)
+            onVerify({
+              reason: reason.trim(),
+              verifiedAt: new Date().toISOString(),
+            })
+          }}
+        >
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="verification">
+                What did you verify?
+              </FieldLabel>
+              <Textarea
+                id="verification"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                required
+                maxLength={800}
+                placeholder="Record the source and the correction you checked."
+              />
+            </Field>
+          </FieldGroup>
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            {file.reply?.confirmedUSD
+              ? "Use the confirmed " +
+                usd(file.reply.confirmedUSD) +
+                " schedule total"
+              : "Accept the attached zero-claim report"}{" "}
+            and recheck the guide. This demo resets on refresh.
+          </p>
+          <DialogFooter>
+            <DialogClose render={<Button variant="outline" type="button" />}>
+              Cancel
+            </DialogClose>
+            <Button type="submit" disabled={!reason.trim()}>
+              Verify and recheck
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Facts({ file }: { file: Submission }) {
+  const facts = [
+    ["Coverage", file.coverage],
+    ["Effective date", "February 1, 2027"],
+    ["Annual revenue", usd(file.revenueUSD)],
+    ["GL per occurrence", usd(file.glUSD)],
+    ["Reported claims", file.claimCount ?? "Report missing"],
+    ...(file.result.propertyUSD !== null
+      ? [["Property value", usd(file.result.propertyUSD)]]
+      : []),
+  ]
+  return (
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-4 tabular-nums">
+      {facts.map(([term, value]) => (
+        <div key={term}>
+          <dt className="text-xs text-muted-foreground">{term}</dt>
+          <dd className="mt-1 font-medium">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}
+
+function Review({ file }: { file: Submission }) {
+  const { applicationUSD, scheduleUSD, result } = file
+  const conflict =
+    applicationUSD !== null &&
+    scheduleUSD !== null &&
+    applicationUSD !== scheduleUSD
+  const summary =
+    result.issues.includes("VALUE_CONFLICT") && conflict
+      ? "The two sources differ by " +
+        usd(Math.abs(applicationUSD - scheduleUSD)) +
+        ". Confirm the correct amount with the broker."
+      : result.issues.includes("MISSING_LOSS_RUNS")
+        ? "The broker is waiting for the prior carrier’s report. Keep this file on hold until the report arrives."
+        : result.finding === "SENIOR_REVIEW"
+          ? "The requested amount exceeds the demo guide limit. An underwriter should review the authority needed."
+          : result.finding === "OUTSIDE_GUIDE"
+            ? "The declared operation falls outside the guide. An underwriter must assess the exclusion."
+            : "All required evidence is present. The requested limits are within the demo guide."
+  return (
+    <div className="flex flex-col gap-5">
+      <Alert role="status">
+        {file.held ? <CircleAlert /> : <ClipboardCheck />}
+        <AlertTitle>{file.action}</AlertTitle>
+        <AlertDescription>{summary}</AlertDescription>
+      </Alert>
+      {conflict && (
+        <div className="flex flex-col gap-2">
+          <h3 className="font-semibold">Original property values</h3>
+          <dl className="divide-y rounded-lg border px-3 tabular-nums">
+            <div className="flex flex-wrap justify-between gap-1 py-3">
+              <dt>Application · p. 1</dt>
+              <dd className="font-medium">{usd(applicationUSD)}</dd>
+            </div>
+            <div className="flex flex-wrap justify-between gap-1 py-3">
+              <dt>Schedule · Locations!F10</dt>
+              <dd className="font-medium">{usd(scheduleUSD)}</dd>
+            </div>
+          </dl>
+        </div>
+      )}
+      <Facts file={file} />
+      <Separator />
+      <section className="flex flex-col gap-3">
+        <h3 className="font-semibold">Appetite checks</h3>
+        {result.ruleIds.map((id) => (
+          <div key={id} className="flex items-start gap-3">
+            <Badge variant="outline">{id}</Badge>
+            <span className="leading-relaxed text-muted-foreground">
+              {guide.rules[id]}
+            </span>
+          </div>
+        ))}
+      </section>
+    </div>
+  )
+}
+
+export function SubmissionReview({ file, onVerify }: ReviewProps) {
+  const files = file.verified ? [...file.files, ...file.replyFiles] : file.files
+  return (
+    <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+      <SheetHeader className="gap-2 p-5 pr-14 sm:p-6 sm:pr-14">
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-xs text-muted-foreground">
+            {file.id}
+          </span>
+          <CaseStatus held={file.held} />
+        </div>
+        <SheetTitle>{file.name}</SheetTitle>
+        <SheetDescription>
+          {file.industry} · Summit Insurance Brokers
+        </SheetDescription>
+      </SheetHeader>
+      <Tabs defaultValue="review" className="min-h-0 flex-1 gap-0">
+        <TabsList variant="line" className="mx-4 shrink-0">
+          <TabsTrigger value="review">Review</TabsTrigger>
+          <TabsTrigger value="files">Files ({files.length})</TabsTrigger>
+          <TabsTrigger value="history">History</TabsTrigger>
+        </TabsList>
+        <Separator />
+        <TabsContent value="review" className="overflow-y-auto p-5 sm:p-6">
+          <Review file={file} />
+        </TabsContent>
+        <TabsContent value="files" className="overflow-y-auto p-5 sm:p-6">
+          <h3 className="font-semibold">Source documents</h3>
+          <Documents files={files} />
+        </TabsContent>
+        <TabsContent value="history" className="overflow-y-auto p-5 sm:p-6">
+          <ol className="flex flex-col gap-5 leading-relaxed">
+            <li>
+              <h3 className="font-semibold">Received from Jordan Lee</h3>
+              <p className="text-muted-foreground">
+                {file.files.length} files including the broker email · Summit
+                Insurance Brokers
+              </p>
+            </li>
+            {file.verified && (
+              <li>
+                <h3 className="font-semibold">
+                  Broker evidence verified by {assistant.name}
+                </h3>
+                <p className="text-muted-foreground">
+                  {new Date(file.verified.verifiedAt).toLocaleString()} ·
+                  reply.txt
+                </p>
+                <p className="mt-2 break-words whitespace-pre-wrap">
+                  {file.verified.reason}
+                </p>
+              </li>
+            )}
+            <li>
+              <h3 className="font-semibold">
+                Guide {file.result.guideVersion} ·{" "}
+                {file.result.ruleIds.join(", ")}
+              </h3>
+              <p className="text-muted-foreground">{file.action}</p>
+            </li>
+            <li>
+              <h3 className="font-semibold">
+                No underwriting decision recorded
+              </h3>
+              <p className="text-muted-foreground">
+                This demo history lasts until you refresh the page.
+              </p>
+            </li>
+          </ol>
+        </TabsContent>
+      </Tabs>
+      <SheetFooter className="shrink-0 border-t p-5 sm:p-6">
+        {file.held && file.reply ? (
+          <VerifyReply file={file} onVerify={onVerify} />
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Awaiting a human underwriter’s decision.
+          </p>
+        )}
+        <SheetClose render={<Button variant="outline" />}>
+          Back to inbox
+        </SheetClose>
+      </SheetFooter>
+    </SheetContent>
+  )
+}
