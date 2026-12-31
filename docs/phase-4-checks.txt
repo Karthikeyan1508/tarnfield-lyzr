@@ -1,5 +1,20 @@
 Tarnfield | Phase 4.1 | Document intelligence
 
+2026-12-31 UTC | document-v3 | Chrome and local production access
+The original Open shared inbox button did not submit the form on click.
+Pressing Enter worked. Setting type="submit" on the shadcn Button fixed the click.
+PASS Click sign-in and sign-out on the temporary Neon branch.
+PASS Chrome at desktop width and 390 x 844 showed all 13 readings on each
+     saved Agent report without horizontal overflow. Each had 12 matches and
+     one Check source badge for incurred losses. Birchway showed both conflicts.
+     Cedar showed zero claims and no conflicts. Scrolling reached the citations.
+PASS The temporary server stopped and all temporary assistants were disabled.
+PASS A separate local assistant signed in to production on a fresh Next.js
+     process and the existing development server. All eight originals passed
+     integrity checks. Both synthetic cases were ready for a first Agent read.
+     Storage had read and write scopes. No upload or inference ran in production.
+PASS All 63 offline tests, type checking, lint and the production build.
+
 2026-12-31 UTC | document-v3 | Authenticated shared inbox
 Tested commit c5a267f with the Next.js production build on loopback, the real
 workspace client and API, a temporary Neon branch with private uploads, and

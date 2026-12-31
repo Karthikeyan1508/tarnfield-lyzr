@@ -90,7 +90,7 @@ export function Workspace({ preview }: { preview: boolean }) {
                 {error}
               </p>
             )}
-            <Button disabled={busy}>
+            <Button type="submit" disabled={busy}>
               {busy ? "Signing in…" : "Open shared inbox"}
             </Button>
             <Button
