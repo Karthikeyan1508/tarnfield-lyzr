@@ -26,8 +26,8 @@ async function packet(folder) {
 }
 
 async function main() {
-  const { docs, packet: parsed } = await packet("intake")
   if (process.argv.includes("--export")) {
+    const { docs } = await packet("intake")
     const schema = z.toJSONSchema(outputSchema)
     delete schema.$schema
     // Studio expects a named format. Only its inner schema describes the reply.
@@ -53,28 +53,42 @@ async function main() {
   const config = lyzrConfig()
   if (!config) {
     console.error(
-      "Setup needed: configure LYZR_API_KEY and LYZR_DOCUMENT_AGENT_ID in .env.local. No request sent."
+      "Setup needed: configure LYZR_API_KEY and LYZR_DOCUMENT_AGENT_ID in .env or .env.local. No request sent."
     )
     process.exitCode = 2
     return
   }
+  const cedar = process.argv.includes("--cedar")
+  const { docs, packet: parsed } = await packet(
+    cedar ? "submissions/TF-1043" : "intake"
+  )
   const runId = randomUUID()
   const report = await runDocumentAgent(docs, parsed, runId, config)
   assert.equal(report.documents.length, 4)
-  for (const field of [
-    "application_tiv_usd",
-    "schedule_tiv_usd",
-    "claims_count",
-    "loss_issued",
-  ]) {
+  const totals = ["application_tiv_usd", "schedule_tiv_usd"]
+  const conflicts = new Set(
+    report.concerns
+      .filter((c) => c.reason === "conflicting")
+      .map((c) => c.sourceId)
+  )
+  const fields = [...totals, "claims_count", "loss_issued"]
+  if (cedar) fields.push("gl_per_occurrence_usd")
+  for (const field of fields) {
     const reading = report.facts.find(
       (item) => item.field === field && item.match
     )
     if (!reading) throw new AgentError("missing or mismatched " + field)
+    if (!cedar && totals.includes(field) && !conflicts.has(reading.sourceId))
+      throw new AgentError("missing conflict flag for " + field)
     console.log("PASS", field, reading.verbatim, reading.location)
   }
-  if (!report.concerns.some((c) => c.reason === "conflicting"))
-    throw new AgentError("conflicting totals not flagged by agent")
+  if (cedar && conflicts.size)
+    throw new AgentError(
+      "unexpected Cedar conflicts at " + [...conflicts].join(", ")
+    )
+  console.log(
+    cedar ? "PASS Cedar has no conflicts" : "PASS both Birchway totals flagged"
+  )
   console.log(
     "PASS live Lyzr document read · " +
       runId +

@@ -78,21 +78,25 @@ test("Studio examples match the actual request", async () => {
       /@|\.xlsx|\.pdf|fingerprint|STANDARD_REVIEW|VALUE_CONFLICT|INTERNAL_SECRET/
     )
   }
-  const source = cedar.docs[2].sources.find(
-    (s) => s.text === "Reported claims 0"
+  const result = verifyOutput(
+    {
+      ...output,
+      concerns: [],
+      facts: [
+        {
+          field: "application_tiv_usd",
+          sourceId: "D1.12",
+          verbatim: "$10,000,000",
+        },
+        { field: "schedule_tiv_usd", sourceId: "D4.30", verbatim: "10000000" },
+        { field: "claims_count", sourceId: "D3.8", verbatim: "0" },
+      ],
+    },
+    cedar.docs,
+    cedar.packet
   )
-  assert.equal(
-    verifyOutput(
-      {
-        ...output,
-        concerns: [],
-        facts: [{ field: "claims_count", sourceId: source.id, verbatim: "0" }],
-      },
-      cedar.docs,
-      cedar.packet
-    ).facts[0].match,
-    true
-  )
+  assert.ok(result.facts.every((fact) => fact.match))
+  assert.ok(!result.warnings.some((warning) => warning.includes("differ")))
 })
 test("Reads source cells and handles disagreement without altering the hold", () => {
   const snapshot = structuredClone(packet)

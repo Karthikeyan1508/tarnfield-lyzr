@@ -1,5 +1,13 @@
 Tarnfield | Phase 4.1 | Document intelligence
 
+document-v3 | Live Lyzr verification with synthetic packets
+Cedar passed with 13 cited facts, equal property totals, zero claims and no conflicts.
+Birchway returned invalid_output on the first check after the prompt change.
+A fresh diagnostic retry passed with 13 cited facts and conflict flags on D1.12 and D4.29.
+The rejected output was not retained. Its exact cause is unknown.
+These checks did not read or write Neon.
+
+Earlier verification before Lyzr configuration
 Local tests use simulated Lyzr responses and disposable PostgreSQL.
 > tarnfield@0.0.1 typecheck
 > tsc --noEmit

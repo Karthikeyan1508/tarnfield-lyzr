@@ -67,7 +67,7 @@ Start a new test conversation and paste **cedar.json**. Expect an application va
 
 1. Select **Deploy** and keep the agent **Private**. Open the **Agent API** or **API** view. In the request example, locate the value of agent_id. Use the ID of this document agent, not a session ID or a full URL.
 2. Open **Account → API Keys** and create or use an authorized key. Treat it like a password. Do not paste a key, a complete cURL example, environment file, or screenshot containing credentials into chat.
-3. In the project root on the computer or backend running Next.js, append the following variables to the ignored **.env.local** file or set equivalent private server secrets. Preserve the existing Neon settings. Replace the placeholders privately.
+3. In the project root on the computer or backend running Next.js, append the following variables to the ignored **.env** or **.env.local** file or set equivalent private server secrets. Preserve the existing Neon settings. Replace the placeholders privately.
 
 ```dotenv
 LYZR_API_KEY=your_private_lyzr_key
@@ -86,9 +86,10 @@ Use Node.js 24.5 or later in the 24 series. Extract the full source archive, ope
 ```sh
 npm ci
 npm run lyzr:check
+npm run lyzr:check -- --cedar
 ```
 
-The second command sends one synthetic Birchway request to Lyzr and may use credits. It checks the four document entries, both totals, the claim count, the issue date and the presence of a conflict flag. It writes nothing to Neon. Expect the final line to begin with “PASS live Lyzr document read” only after a real successful call.
+Each check sends one synthetic request in a fresh Lyzr session and may use credits. Both verify four documents, the two property totals, claim count and report issue date against the originals. Birchway must flag both property sources as conflicting. Cedar must match the GL limit and zero claims with no conflicts. Neither check writes to Neon. Expect the final line of each successful check to begin with “PASS live Lyzr document read”.
 
 | Result | Next action |
 | --- | --- |
