@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-export const version = "document-v3"
+export const version = "document-v4"
 export const labels = {
   legal_name: "Applicant",
   operation: "Operations",

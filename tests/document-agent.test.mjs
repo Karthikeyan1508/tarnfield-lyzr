@@ -31,16 +31,120 @@ const output = {
   })),
   facts: [
     { field: "application_tiv_usd", sourceId: "D1.12", verbatim: "$8,400,000" },
-    { field: "schedule_tiv_usd", sourceId: "D4.29", verbatim: "10800000" },
+    { field: "schedule_tiv_usd", sourceId: "D4.S1.F10", verbatim: "10800000" },
     { field: "loss_issued", sourceId: "D3.6", verbatim: "10 Dec 2026" },
     { field: "claims_count", sourceId: "D3.8", verbatim: "1" },
     { field: "total_incurred_usd", sourceId: "D3.9", verbatim: "$18,000" },
   ],
   concerns: [
     { sourceId: "D1.12", reason: "conflicting" },
-    { sourceId: "D4.29", reason: "conflicting" },
+    { sourceId: "D4.S1.F10", reason: "conflicting" },
   ],
 }
+
+test("Schedule evidence uses the same cell address across sparse workbooks", async () => {
+  const cedar = await sourceSet(
+    new URL("../public/demo/submissions/TF-1043/", import.meta.url)
+  )
+  for (const bundle of [docs, cedar.docs]) {
+    const sources = JSON.parse(agentMessage(bundle)).documents.flatMap(
+      (d) => d.sources
+    )
+    assert.equal(new Set(sources.map((s) => s.id)).size, sources.length)
+    const totals = sources.filter((s) => s.field === "schedule_tiv_usd")
+    assert.deepEqual(
+      totals.map((s) => [s.id, s.location]),
+      [["D4.S1.F10", "Locations!F10"]]
+    )
+    const tagged = sources.filter((s) => s.field)
+    assert.equal(new Set(tagged.map((s) => s.field)).size, 13)
+    assert.ok(tagged.every((s) => s.verbatim && s.text.endsWith(s.verbatim)))
+    assert.equal(
+      tagged.find((s) => s.field === "claims_count").verbatim,
+      bundle === docs ? "1" : "0"
+    )
+    assert.equal(sources.find((s) => s.id === "D4.S1.F6").text, "Total value")
+    assert.equal(
+      sources.find((s) => s.id === "D1.12").field,
+      "application_tiv_usd"
+    )
+  }
+})
+
+test("Comparison keeps original text and skips missing or malformed printed amounts", () => {
+  const copy = structuredClone(docs)
+  const totals = () =>
+    JSON.parse(agentMessage(copy)).citationRules.propertyTotals
+  assert.deepEqual(
+    totals().map((s) => [s.sourceId, s.verbatim, s.amountUSD]),
+    [
+      ["D1.12", "$8,400,000", 8400000],
+      ["D4.S1.F10", "10800000", 10800000],
+    ]
+  )
+  const cell = copy[3].sources.find((s) => s.field === "schedule_tiv_usd")
+  cell.text = "8,400,000.00"
+  assert.equal(totals()[1].amountUSD, totals()[0].amountUSD)
+  cell.text = "1080 USD estimate"
+  assert.equal(totals().length, 1)
+  copy[3].sources = copy[3].sources.filter((s) => s !== cell)
+  assert.equal(totals().length, 1)
+  assert.throws(() => verifyOutput(output, copy, packet), /invalid_output/)
+})
+
+test("Reject ambiguous source IDs even when the duplicate text matches", () => {
+  const copy = structuredClone(docs)
+  copy[1].sources.push(copy[0].sources.find((s) => s.id === "D1.12"))
+  assert.throws(() => verifyOutput(output, copy, packet), /invalid_output/)
+})
+
+test("Compare the printed total independently of the saved location sum", () => {
+  const copy = structuredClone(docs)
+  const data = structuredClone(output)
+  const cell = copy[3].sources.find((s) => s.field === "schedule_tiv_usd")
+  cell.text = data.facts[1].verbatim = "8400000.00"
+  data.concerns = []
+  const report = verifyOutput(data, copy, packet)
+  assert.equal(report.facts[1].match, false)
+  assert.equal(report.concerns.length, 0)
+  assert.ok(report.warnings.some((s) => s.includes("broker")))
+})
+
+test("A missing printed total allows omission and leaves a manual check", () => {
+  const copy = structuredClone(docs)
+  copy[3].sources = copy[3].sources.filter(
+    (s) => s.field !== "schedule_tiv_usd"
+  )
+  const data = structuredClone(output)
+  data.facts.splice(1, 1)
+  data.concerns = []
+  const report = verifyOutput(data, copy, packet)
+  assert.ok(report.warnings.some((s) => s.includes("Property on schedule")))
+})
+
+test("Reject a genuine column subtotal presented as the schedule total", () => {
+  const data = structuredClone(output)
+  const subtotal = docs[3].sources.find((s) => s.location === "Locations!E10")
+  Object.assign(data.facts[1], {
+    sourceId: subtotal.id,
+    verbatim: subtotal.text,
+  })
+  data.concerns[1].sourceId = subtotal.id
+  assert.throws(() => verifyOutput(data, docs, packet), /invalid_output/)
+})
+
+test("Reject a real revenue amount presented as the application property total", () => {
+  const data = structuredClone(output)
+  Object.assign(data.facts[0], { sourceId: "D1.7", verbatim: "$20,800,000" })
+  data.concerns[0].sourceId = "D1.7"
+  assert.throws(() => verifyOutput(data, docs, packet), /invalid_output/)
+})
+
+test("Reject a claim line in place of the identical total incurred amount", () => {
+  const data = structuredClone(output)
+  data.facts[4].sourceId = "D3.11"
+  assert.throws(() => verifyOutput(data, docs, packet), /invalid_output/)
+})
 
 test("Studio wraps the strict document schema without changing the response", async () => {
   const studio = JSON.parse(await readFile(new URL("schema.json", kit), "utf8"))
@@ -88,7 +192,11 @@ test("Studio examples match the actual request", async () => {
           sourceId: "D1.12",
           verbatim: "$10,000,000",
         },
-        { field: "schedule_tiv_usd", sourceId: "D4.30", verbatim: "10000000" },
+        {
+          field: "schedule_tiv_usd",
+          sourceId: "D4.S1.F10",
+          verbatim: "10000000",
+        },
         { field: "claims_count", sourceId: "D3.8", verbatim: "0" },
       ],
     },
@@ -97,6 +205,15 @@ test("Studio examples match the actual request", async () => {
   )
   assert.ok(result.facts.every((fact) => fact.match))
   assert.ok(!result.warnings.some((warning) => warning.includes("differ")))
+  const facts = result.facts.map(({ field, sourceId, verbatim }) => ({
+    field,
+    sourceId,
+    verbatim,
+  }))
+  assert.throws(
+    () => verifyOutput({ ...output, facts }, cedar.docs, cedar.packet),
+    /invalid_output/
+  )
 })
 test("Reads source cells and handles disagreement without altering the hold", () => {
   const snapshot = structuredClone(packet)
@@ -134,13 +251,40 @@ test("Unfamiliar text is returned for manual review, never silently applied", as
   assert.equal(packet.revenueUSD, 20800000)
 })
 for (const [name, mutate] of [
+  [
+    "label included in value",
+    (x) => (x.facts[3].verbatim = "Reported claims 1"),
+  ],
+  [
+    "partial text from a tagged date",
+    (x) => (x.facts[2].verbatim = "Dec 2026"),
+  ],
   ["invented source", (x) => (x.facts[0].sourceId = "D2.99")],
   ["invented amount", (x) => (x.facts[0].verbatim = "$8,900,000")],
   ["partial numeric match", (x) => (x.facts[1].verbatim = "1080")],
-  ["wrong sheet cell", (x) => (x.facts[1].sourceId = "D4.28")],
+  ["wrong sheet cell", (x) => (x.facts[1].sourceId = "D4.S1.E10")],
   [
     "correct schedule total cited to the column header",
-    (x) => (x.facts[1].sourceId = "D4.10"),
+    (x) => (x.facts[1].sourceId = "D4.S1.F6"),
+  ],
+  ["document ID used for a concern", (x) => (x.concerns[0].sourceId = "D1")],
+  ["legacy positional workbook ID", (x) => (x.facts[1].sourceId = "D4.29")],
+  [
+    "omitted printed total and conflict",
+    (x) => {
+      x.facts.splice(1, 1)
+      x.concerns = []
+    },
+  ],
+  ["missing conflict citation", (x) => x.concerns.pop()],
+  [
+    "conflict cited to the column header",
+    (x) => (x.concerns[1].sourceId = "D4.S1.F6"),
+  ],
+  [
+    "a number copied from a different document",
+    (x) =>
+      Object.assign(x.facts[3], { sourceId: "D4.S1.E10", verbatim: "3300000" }),
   ],
   ["duplicate field reference", (x) => x.facts.push(x.facts[0])],
   ["missing document", (x) => x.documents.pop()],

@@ -23,7 +23,7 @@ export function parseDate(value: string) {
     ? iso
     : ""
 }
-function amount(text: string) {
+export function amount(text: string) {
   if (!/^\$?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.00)?$/.test(text)) return null
   const n = Number(text.replace(/[$,]/g, ""))
   return Number.isSafeInteger(n) && n >= 0 ? n : null

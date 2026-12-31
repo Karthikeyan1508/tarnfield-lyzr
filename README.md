@@ -41,6 +41,8 @@ Open [http://localhost:3000](http://localhost:3000) or the address that Next.js 
 5. Check the cited results against the originals. An agent finding remains a candidate. The rules engine, the existing review and the decision controls remain independent. An unreadable image still requires OCR or manual review.
 6. For a read-only integration check, run `npm run build` and `npm run lyzr:preflight`. This check requires a saved Birchway sample and the assistant key. It reads the four original documents through the running Next.js app without calling the Lyzr endpoint.
 
+Agent 1 (`document-v4`) tags recognized PDF values and cites workbook cells by document, sheet and address. Both synthetic schedules use `D4.S1.F10` for the printed grand total. The server verifies the exact quoted value at its source and checks conflict flags by comparing the printed dollar amounts. The live checks cover all 13 fields in both cases.
+
 The existing audit_events table stores starts, validated results and failures. A successful run is reused for its review and version. A lock protects concurrent starts for five minutes. When updating the prompt, model or schema, bump the document version, regenerate the samples with `npm run lyzr:examples`, and test before deploying.
 
 The latest verification in [phase-4-checks.txt](docs/phase-4-checks.txt) distinguishes local contract tests, live Neon reads and Lyzr readiness. A configured key alone does not establish a successful agent run.

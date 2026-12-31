@@ -1,7 +1,7 @@
 import { readFile, readdir, writeFile } from "node:fs/promises"
 import { fileURLToPath } from "node:url"
 import { z } from "zod"
-import { outputSchema } from "../lib/agents/document.ts"
+import { labels, outputSchema } from "../lib/agents/document.ts"
 import { readPacket } from "../lib/intake/reader.ts"
 import { readSources, agentMessage } from "../lib/server/sources.ts"
 import {
@@ -71,21 +71,25 @@ async function main() {
       .filter((c) => c.reason === "conflicting")
       .map((c) => c.sourceId)
   )
-  const fields = [...totals, "claims_count", "loss_issued"]
-  if (cedar) fields.push("gl_per_occurrence_usd")
+  const fields = Object.keys(labels)
+  const sources = docs.flatMap((d) => d.sources)
+  assert.equal(report.facts.length, fields.length)
+  assert.ok(report.documents.every((d) => !d.check))
   for (const field of fields) {
-    const reading = report.facts.find(
-      (item) => item.field === field && item.match
-    )
-    if (!reading) throw new AgentError("missing or mismatched " + field)
+    const reading = report.facts.find((item) => item.field === field)
+    const source = sources.find((s) => s.field === field)
+    if (!reading || !source || reading.sourceId !== source.id)
+      throw new AgentError("missing or misplaced citation for " + field)
+    if (field === "total_incurred_usd") {
+      if (reading.match || reading.verbatim !== (cedar ? "$0" : "$18,000"))
+        throw new AgentError("incorrect incurred loss candidate")
+    } else if (!reading.match) throw new AgentError("mismatched " + field)
     if (!cedar && totals.includes(field) && !conflicts.has(reading.sourceId))
       throw new AgentError("missing conflict flag for " + field)
-    console.log("PASS", field, reading.verbatim, reading.location)
+    console.log("PASS", field, reading.sourceId, reading.location)
   }
-  if (cedar && conflicts.size)
-    throw new AgentError(
-      "unexpected Cedar conflicts at " + [...conflicts].join(", ")
-    )
+  if (conflicts.size !== (cedar ? 0 : 2))
+    throw new AgentError("unexpected conflict citations")
   console.log(
     cedar ? "PASS Cedar has no conflicts" : "PASS both Birchway totals flagged"
   )

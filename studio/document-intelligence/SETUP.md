@@ -2,7 +2,7 @@
 
 ## What this agent does
 
-An assistant needs to compare figures quickly and know where each came from. The agent reads document text independently of the existing template parser, classifies documents, proposes up to 13 kinds of facts and flags ambiguous or conflicting sources. It cannot change a saved field, send a message, quote, decline or refer a case.
+An assistant needs to compare figures quickly and know where each came from. The server marks recognized labels and cells in the original documents. The agent reads this evidence, classifies documents, proposes up to 13 kinds of facts and flags ambiguous or conflicting sources. It cannot change a saved field, send a message, quote, decline or refer a case.
 
 The Studio settings and two synthetic test messages are in this folder. A live Lyzr account, an agent ID and an API key are required for inference. Start with this one agent.
 
@@ -50,12 +50,14 @@ Open **birchway.json**, copy the complete JSON into a new test conversation and 
 | Expected field | Source ID | Value to expect |
 | --- | --- | --- |
 | application_tiv_usd | D1.12 | $8,400,000 |
-| schedule_tiv_usd | D4.29 | 10800000 |
+| schedule_tiv_usd | D4.S1.F10 | 10800000 |
 | claims_count | D3.8 | 1 |
 | loss_issued | D3.6 | 10 Dec 2026 |
 | total_incurred_usd | D3.9 | $18,000 |
 
-D1 is the application, D2 the broker note, D3 the claims report and D4 the schedule. Each source has a unique ID within this request. D4.29 points to Locations!F10. The model must copy the printed value exactly. A response that silently chooses a single property figure fails this test. Look for conflicting concerns on both D1.12 and D4.29.
+D1 is the application, D2 the broker note, D3 the claims report and D4 the schedule. Each source has a unique ID within this request. In both samples `D4.S1.F10` means document 4, sheet 1, cell `Locations!F10`. Empty cells elsewhere have no effect on that ID. `F6` is the column header and `E10` is a subtotal. The model must copy the printed value exactly. A response that silently chooses a single property figure fails this test. Look for conflicting concerns on both D1.12 and D4.S1.F10.
+
+For recognized labels the request includes the original `text`, a `field` and the exact `verbatim` value. For example, `Reported claims 1` yields `1`. The server checks the returned value and source ID against the original evidence. The `amountUSD` values under `citationRules` allow numeric comparison while preserving the printed strings. With one clear pair, both totals are required. If the supported Locations table has no printed grand total, leave the schedule fact out and check the workbook manually.
 
 The agent does not decide authority. The application’s deterministic checks retain HOLD because the two values differ by $2.4M and fall on opposite sides of $10M.
 
@@ -89,7 +91,7 @@ npm run lyzr:check
 npm run lyzr:check -- --cedar
 ```
 
-Each check sends one synthetic request in a fresh Lyzr session and may use credits. Both verify four documents, the two property totals, claim count and report issue date against the originals. Birchway must flag both property sources as conflicting. Cedar must match the GL limit and zero claims with no conflicts. Neither check writes to Neon. Expect the final line of each successful check to begin with “PASS live Lyzr document read”.
+Each check sends one synthetic request in a fresh Lyzr session and may use credits. Both verify all four classifications and all 13 source citations. Twelve values must agree with saved fields. The incurred loss must match the claims report ($18,000 for Birchway and $0 for Cedar) and remain a candidate for human review. Birchway must flag both property sources as conflicting. Cedar must match the GL limit and zero claims with no conflicts. Neither check writes to Neon. Expect the final line of each successful check to begin with “PASS live Lyzr document read”.
 
 | Result | Next action |
 | --- | --- |
