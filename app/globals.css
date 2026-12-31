@@ -5,6 +5,11 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+    --color-ready: var(--ready);
+    --color-attention: var(--attention);
+    --color-ocean: var(--ocean);
+    --color-iris: var(--iris);
+    --color-slate-ink: var(--slate-ink);
     --font-heading: var(--font-sans);
     --font-sans: var(--font-sans);
     --color-sidebar-ring: var(--sidebar-ring);
@@ -48,6 +53,11 @@
 }
 
 :root {
+    --ready: oklch(0.435 0.094 161);
+    --attention: oklch(0.47 0.117 61);
+    --ocean: oklch(0.5 0.11 239);
+    --iris: oklch(0.5 0.137 291);
+    --slate-ink: oklch(0.425 0.05 254);
     --background: oklch(1 0 0);
     --foreground: oklch(0.147 0.004 49.25);
     --card: oklch(1 0 0);
@@ -83,6 +93,11 @@
 }
 
 .dark {
+    --ready: oklch(0.82 0.117 161);
+    --attention: oklch(0.82 0.12 73);
+    --ocean: oklch(0.79 0.105 239);
+    --iris: oklch(0.8 0.12 291);
+    --slate-ink: oklch(0.82 0.05 254);
     --background: oklch(0.147 0.004 49.25);
     --foreground: oklch(0.985 0.001 106.423);
     --card: oklch(0.216 0.006 56.043);
