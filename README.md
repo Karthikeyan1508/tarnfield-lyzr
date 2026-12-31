@@ -6,6 +6,14 @@ Without configuration, the demo opens five synthetic cases. With Neon configured
 
 ## Run it on your computer
 
+### Windows quick start
+
+Use Node.js 24.x (24.5 or newer) with npm. In the Windows distribution, extract the entire ZIP, then run `Install-Tarnfield.cmd` once to copy the code to `D:\Tarnfield`. Setup stops if the destination already exists. On subsequent launches, open `D:\Tarnfield\Start-Tarnfield.cmd`. You can also run `Start-Tarnfield.cmd` from an extracted repository in any writable folder.
+
+The launcher installs missing dependencies on first use and starts the local development server on 127.0.0.1. Open the address printed in the terminal. Press Ctrl+C to stop. With no server settings, the five sample cases run locally. The ZIP excludes private keys and the Neon project link. See the configuration sections below for connected mode. Open the installed folder in your local editor or Codex to keep working on it.
+
+### Command line
+
 Use Node.js 24 with npm. The tests use Node's built-in TypeScript support. Extract the ZIP, open a terminal in the folder containing `tarnfield`, then run these commands.
 
 ```sh
