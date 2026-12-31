@@ -11,6 +11,7 @@ import {
 import { loadAgentState, startRead } from "@/lib/server/document-runs"
 
 import { loadBriefState, startBrief } from "@/lib/server/brief-runs"
+import { loadBrokerState, startBroker } from "@/lib/server/broker-runs"
 
 export const runtime = "nodejs"
 const cookie = "tarnfield_access"
@@ -80,6 +81,13 @@ export async function POST(req: NextRequest) {
       if (staff.role !== "assistant")
         return json({ error: "An assistant must prepare the brief." }, 403)
       return json(await startBrief(await req.text(), staff))
+    }
+    if (op === "broker-status")
+      return json(await loadBrokerState(await req.text(), staff))
+    if (op === "broker-draft") {
+      if (staff.role !== "assistant")
+        return json({ error: "An assistant must start the broker check." }, 403)
+      return json(await startBroker(await req.text(), staff))
     }
     if (op === "download") {
       const bytes = await download(await req.text())

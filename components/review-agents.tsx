@@ -1,21 +1,29 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { ClipboardList, NotebookPen, TriangleAlert } from "lucide-react"
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EmptyDescription,
+} from "@/components/ui/empty"
+import type { BrokerReport } from "@/lib/agents/broker"
+import {
+  ClipboardList,
+  NotebookPen,
+  TriangleAlert,
+  MailCheck,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Alert, AlertTitle, AlertDescription } from "@/components/ui/alert"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { DocumentRead } from "@/components/document-read"
-import { underwritingBrief } from "@/lib/workspace-client"
-import {
-  actions,
-  type BriefReport,
-  type BriefState,
-  type Reading,
-} from "@/lib/agents/brief"
-import { labels, type AgentRun } from "@/lib/agents/document"
+import { brokerDraft, underwritingBrief } from "@/lib/workspace-client"
+import { actions, type BriefReport, type Reading } from "@/lib/agents/brief"
+import { labels, type AgentRun, type AgentState } from "@/lib/agents/document"
 
 const headings = {
   request: "Coverage request",
@@ -109,15 +117,110 @@ function Report({ run }: { run: AgentRun<BriefReport> }) {
   )
 }
 
-function Brief({ reviewId }: { reviewId: string }) {
-  const [state, setState] = useState<BriefState>()
+function BrokerResult({ run }: { run: AgentRun<BrokerReport> }) {
+  const { draft, citations, internalChecks } = run.report
+  return (
+    <>
+      {draft ? (
+        <>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="secondary">Draft only</Badge>
+            <span className="text-xs text-muted-foreground">
+              Awaiting human review · Nothing sent
+            </span>
+          </div>
+          <section className="flex flex-col gap-2">
+            <h4 className="text-xs text-muted-foreground">Subject</h4>
+            <p className="font-semibold wrap-anywhere">{draft.subject}</p>
+            <Separator />
+            <p className="leading-relaxed wrap-anywhere whitespace-pre-line">
+              {draft.body}
+            </p>
+          </section>
+          <Separator />
+          {citations.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <h4 className="font-semibold">Evidence for this request</h4>
+              {citations.map((c) => (
+                <div className="flex flex-col gap-1" key={c.field + c.sourceId}>
+                  <p>
+                    {labels[c.field]} · {c.verbatim}
+                  </p>
+                  <Sources citations={[c]} />
+                </div>
+              ))}
+            </section>
+          )}
+          {draft.topics.includes("loss_history") ? (
+            <p className="text-xs text-muted-foreground">
+              Check the loss history gap in the saved review before using this
+              draft.
+            </p>
+          ) : null}
+        </>
+      ) : (
+        <Empty className="p-5">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MailCheck />
+            </EmptyMedia>
+            <EmptyTitle>No broker draft</EmptyTitle>
+            <EmptyDescription>
+              No supported request for property clarification or loss history
+              was found. Nothing was sent.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+      {internalChecks && (
+        <Alert>
+          <ClipboardList />
+          <AlertTitle>Internal review</AlertTitle>
+          <AlertDescription>
+            Check the outstanding items in the brief. Internal checks stay out
+            of broker correspondence.
+          </AlertDescription>
+        </Alert>
+      )}
+      <p className="text-xs leading-relaxed wrap-anywhere text-muted-foreground">
+        Checked by {run.actor} · {new Date(run.at).toLocaleString()}
+        <br />
+        Lyzr · {run.model} · {run.version}
+      </p>
+    </>
+  )
+}
+
+type StepProps<T> = {
+  reviewId: string
+  load: (
+    reviewId: string,
+    start?: boolean
+  ) => Promise<AgentState<T> & { ready: boolean }>
+  result: (props: { run: AgentRun<T> }) => React.ReactNode
+  title: string
+  description: string
+  prerequisite: string
+  button: string
+}
+
+function AgentStep<T>({
+  reviewId,
+  load,
+  result: Result,
+  title,
+  description,
+  prerequisite,
+  button,
+}: StepProps<T>) {
+  const [state, setState] = useState<AgentState<T> & { ready: boolean }>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   useEffect(() => {
     let active = true
-    underwritingBrief(reviewId)
-      .then((result) => {
-        if (active) setState(result)
+    load(reviewId)
+      .then((value) => {
+        if (active) setState(value)
       })
       .catch((e) => {
         if (active) setError(e.message)
@@ -125,15 +228,15 @@ function Brief({ reviewId }: { reviewId: string }) {
     return () => {
       active = false
     }
-  }, [reviewId])
+  }, [reviewId, load])
   const refresh = !state || state.pending || !!error
   async function request() {
     setBusy(true)
     setError("")
     try {
-      setState(await underwritingBrief(reviewId, !refresh))
+      setState(await load(reviewId, !refresh))
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to load this brief.")
+      setError(e instanceof Error ? e.message : "Unable to load this review.")
     } finally {
       setBusy(false)
     }
@@ -141,38 +244,35 @@ function Brief({ reviewId }: { reviewId: string }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <h3 className="font-semibold">Underwriting brief</h3>
+        <h3 className="font-semibold">{title}</h3>
         <p className="text-xs text-muted-foreground">
-          Agent 2 · Lyzr · Synthetic cases only
+          Lyzr · Synthetic cases only
         </p>
       </div>
       {error && (
         <Alert variant="destructive">
           <TriangleAlert />
-          <AlertTitle>Brief unavailable</AlertTitle>
+          <AlertTitle>Request unavailable</AlertTitle>
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       )}
       {state?.last ? (
-        <Report run={state.last} />
+        <Result run={state.last} />
       ) : !state && !error ? (
-        <p role="status">Opening the saved brief…</p>
+        <p role="status">Opening the saved review…</p>
       ) : state && !state.ready ? (
-        <p>Complete the document read in Documents before preparing a brief.</p>
+        <p>{prerequisite}</p>
       ) : state && !state.configured ? (
-        <p>Connect the Lyzr brief agent in the server environment.</p>
+        <p>Connect this Lyzr agent in the server environment.</p>
       ) : state && !state.canRun ? (
-        <p>An assistant can prepare a brief on an open submission.</p>
+        <p>An assistant can run this agent on an open submission.</p>
       ) : (
         <>
           {state?.pending ? (
-            <p role="status">A brief is in progress. Check again shortly.</p>
+            <p role="status">A request is in progress. Check again shortly.</p>
           ) : (
             <>
-              <p className="leading-relaxed">
-                Summarize cited evidence and list the items that still need a
-                human check.
-              </p>
+              <p className="leading-relaxed">{description}</p>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 This sends selected evidence to Lyzr and may use credits. The
                 saved review and underwriting decisions stay unchanged.
@@ -186,7 +286,7 @@ function Brief({ reviewId }: { reviewId: string }) {
           )}
           <Button disabled={busy} aria-busy={busy} onClick={request}>
             <NotebookPen data-icon="inline-start" />
-            {busy ? "Working…" : refresh ? "Check status" : "Prepare brief"}
+            {busy ? "Working…" : refresh ? "Check status" : button}
           </Button>
         </>
       )}
@@ -200,12 +300,32 @@ export function ReviewAgents({ reviewId }: { reviewId: string }) {
       <TabsList aria-label="Review agents" className="w-full">
         <TabsTrigger value="documents">1 · Documents</TabsTrigger>
         <TabsTrigger value="brief">2 · Brief</TabsTrigger>
+        <TabsTrigger value="broker">3 · Broker</TabsTrigger>
       </TabsList>
       <TabsContent value="documents">
         <DocumentRead reviewId={reviewId} />
       </TabsContent>
       <TabsContent value="brief">
-        <Brief reviewId={reviewId} />
+        <AgentStep
+          reviewId={reviewId}
+          load={underwritingBrief}
+          result={Report}
+          title="Underwriting brief"
+          button="Prepare brief"
+          prerequisite="Complete the document read in Documents before preparing a brief."
+          description="Summarize cited evidence and list the items that still need a human check."
+        />
+      </TabsContent>
+      <TabsContent value="broker">
+        <AgentStep
+          reviewId={reviewId}
+          load={brokerDraft}
+          result={BrokerResult}
+          title="Broker correspondence"
+          button="Check for a draft"
+          prerequisite="Complete the document read and underwriting brief first."
+          description="Check whether the broker needs to clarify property values or provide loss history. Any draft stays here for human review. Nothing is approved or sent."
+        />
       </TabsContent>
     </Tabs>
   )

@@ -10,6 +10,7 @@ import { readSources, agentMessage } from "../lib/server/sources.ts"
 import { runDocumentAgent, verifyOutput } from "../lib/server/document-agent.ts"
 import { loadRun, reservationSQL } from "../lib/server/agent-runs.ts"
 import { briefVersion } from "../lib/agents/brief.ts"
+import { brokerVersion } from "../lib/agents/broker.ts"
 import { reserveSQL, startRead } from "../lib/server/document-runs.ts"
 import { guide } from "../reference/appetite.ts"
 import { assess } from "../lib/submissions.ts"
@@ -414,7 +415,12 @@ test("Postgres reservations block concurrent reads, allow retry after a failed r
       loadRun(
         {
           kind,
-          version: kind === "brief" ? briefVersion : version,
+          version:
+            kind === "broker"
+              ? brokerVersion
+              : kind === "brief"
+                ? briefVersion
+                : version,
           config: null,
         },
         review,
@@ -446,6 +452,35 @@ test("Postgres reservations block concurrent reads, allow retry after a failed r
     assert.equal((await state("brief")).last.runId, "brief")
     assert.equal((await state("document")).last.runId, "two")
     assert.equal(await reserveBrief(), 0)
+    const brokerMeta = JSON.stringify({
+      version: brokerVersion,
+      runId: "broker",
+      report: { draft: null },
+    })
+    const reserveBroker = async () =>
+      (
+        await db.query(reservationSQL("broker"), [
+          review,
+          reviewer,
+          brokerMeta,
+          brokerVersion,
+        ])
+      ).rows.length
+    assert.equal((await state("broker")).last, null)
+    assert.equal(await reserveBroker(), 1)
+    assert.equal((await state("broker")).pending, true)
+    assert.equal(await reserveBroker(), 0)
+    await db.query(
+      "insert into tarnfield.audit_events(review_id,actor_id,event,detail) values($1,$2,'broker_agent_completed',$3)",
+      [review, reviewer, brokerMeta]
+    )
+    assert.equal((await state("broker")).last.report.draft, null)
+    assert.equal(await reserveBroker(), 0)
+    assert.equal((await state("brief")).last.runId, "brief")
+    assert.equal(
+      (await db.query("select * from tarnfield.broker_messages")).rows.length,
+      0
+    )
     assert.equal(
       (await db.query("select * from tarnfield.decisions")).rows.length,
       0

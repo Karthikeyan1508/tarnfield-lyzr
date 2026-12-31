@@ -6,7 +6,7 @@ import { database, download, IntakeFailure, type Staff } from "./workspace.ts"
 import { AgentError, infer, type LyzrConfig } from "./lyzr.ts"
 import { readSources, type SourceDocument } from "./sources.ts"
 
-type Kind = "document" | "brief"
+type Kind = "document" | "brief" | "broker"
 type Definition<T> = {
   kind: Kind
   version: string

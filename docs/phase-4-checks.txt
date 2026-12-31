@@ -1,3 +1,28 @@
+Tarnfield | Phase 4.3 | Broker correspondence
+
+2026-12-31 UTC | broker-v1-brief-v1-document-v5 | GPT-6 Sol
+PASS All 123 tests, TypeScript, lint and the production build. Offline checks
+     cover inappropriate requests, substituted numbers, wrong cells, stale
+     briefs, missing and stale histories, duplicate runs and attempted delivery.
+PASS Isolated Birchway and Cedar requests used simulated earlier reports.
+     Lyzr logs confirmed gpt-6-sol and redacted input for these two calls and
+     both authenticated inbox runs.
+PASS Anonymous requests returned 401. Both saved reads and briefs revalidated
+     against the eight originals. The two broker input digests matched the
+     synthetic examples. Both live runs completed on the first attempt.
+PASS Birchway IN-1 produced an unsent TF-1047 property clarification citing
+     D1.12 ($8,400,000) and D4.S1.F10 ($10,800,000). HOLD stayed unchanged.
+PASS Cedar IN-2 returned a null draft with zero citations. STANDARD_REVIEW
+     stayed unchanged. Both incurred amounts remained internal.
+PASS A fresh login reloaded all three reports per case without new inference.
+     Neon recorded two broker starts and two completions. Existing agent
+     event counts stayed unchanged. Two submissions, eight documents, two
+     reviews, zero approved broker messages and zero decisions.
+PASS Chrome exercised the built app against synthetic loopback fixtures.
+     Checked the tab, explicit action, separate results, citations, internal
+     reminder and absence of delivery controls. Panel widths fit their content.
+     Screenshot capture timed out. Checks used rendered text and dimensions.
+
 Tarnfield | Phase 4.2 | Underwriting brief
 
 2026-12-31 UTC | document-v5 and brief-v1-document-v5 | GPT-6 Sol

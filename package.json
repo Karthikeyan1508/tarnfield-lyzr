@@ -18,6 +18,8 @@
     "lyzr:examples": "node scripts/check-document-agent.mjs --export",
     "lyzr:brief:examples": "node scripts/check-brief.mjs --export",
     "lyzr:brief": "node --use-env-proxy scripts/check-brief.mjs --live",
+    "lyzr:broker:examples": "node scripts/check-brief.mjs --broker --export",
+    "lyzr:broker": "node --use-env-proxy scripts/check-brief.mjs --broker --live",
     "lyzr:preflight": "node --use-env-proxy scripts/verify-agent-access.mjs"
   },
   "dependencies": {

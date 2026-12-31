@@ -1,3 +1,4 @@
+import type { BrokerState } from "./agents/broker"
 import type { BriefState } from "./agents/brief"
 import type { AgentState } from "./agents/document"
 import type { Imported } from "./intake/model"
@@ -43,6 +44,17 @@ export async function saveSubmission(
 export async function getDocument(id: string, filename: string) {
   const res = await request("download", id)
   return new File([await res.blob()], filename)
+}
+
+export async function brokerDraft(
+  reviewId: string,
+  start = false
+): Promise<BrokerState> {
+  const response = await request(
+    start ? "broker-draft" : "broker-status",
+    reviewId
+  )
+  return response.json()
 }
 
 export async function underwritingBrief(

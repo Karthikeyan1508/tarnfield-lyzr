@@ -53,6 +53,14 @@ After a saved document read, open **Agent → 2 · Brief → Prepare brief**. Ly
 
 Run `npm run lyzr:brief` and `npm run lyzr:brief -- --cedar` for isolated synthetic checks. Each uses one live Lyzr request and leaves Neon untouched.
 
+## Phase 4 · Broker Correspondence Agent
+
+[Agent 3 setup and checks](studio/broker-correspondence/SETUP.md) covers the GPT-6 Sol broker agent. Use its own `LYZR_BROKER_AGENT_ID` and `LYZR_BROKER_MODEL=gpt-6-sol` with the existing server key.
+
+After the saved brief, open **Agent → 3 · Broker → Check for a draft**. The agent selects wording for supported property discrepancies or loss history requests. The server verifies the exact text and citations. Birchway needs written confirmation of its conflicting totals. Cedar needs no broker request. Both outcomes are saved for review. No email, approval or underwriting decision is generated.
+
+Run `npm run lyzr:broker` and `npm run lyzr:broker -- --cedar` for isolated synthetic checks. Each uses one live Lyzr request and leaves Neon untouched.
+
 The latest verification in [phase-4-checks.txt](docs/phase-4-checks.txt) distinguishes local contract tests, live Neon reads and Lyzr readiness. A configured key alone does not establish a successful agent run.
 
 ## Phase 3 · Neon shared inbox
@@ -195,6 +203,6 @@ For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and s
 
 ## Next engineering steps
 
-1. Add the broker communication agent for draft correspondence based on unresolved evidence.
-2. Add a human approval screen for broker correspondence, a corrected evidence workflow and a separate human underwriting decision screen.
+1. Add a human approval screen for broker correspondence and a corrected evidence workflow.
+2. Add a separate human underwriting decision screen.
 3. Test a hosted server deployment with the intended reviewers, then record the client presentation.

@@ -1,0 +1,61 @@
+{
+  "name": "tarnfield_broker_correspondence",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "outcome": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "no_draft"
+        ]
+      },
+      "subject": {
+        "type": "string",
+        "enum": [
+          "Property value confirmation",
+          "Loss history request",
+          "Submission follow-up",
+          ""
+        ]
+      },
+      "requests": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "topic": {
+              "type": "string",
+              "enum": [
+                "property",
+                "loss_history"
+              ]
+            },
+            "sentence": {
+              "type": "string"
+            },
+            "sourceIds": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "required": [
+            "topic",
+            "sentence",
+            "sourceIds"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "outcome",
+      "subject",
+      "requests"
+    ],
+    "additionalProperties": false
+  }
+}

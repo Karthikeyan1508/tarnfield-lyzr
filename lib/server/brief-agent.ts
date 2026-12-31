@@ -239,5 +239,5 @@ export function prepareBrief(
       ),
     }
   }
-  return { message, validate }
+  return { message, validate, comparison }
 }
