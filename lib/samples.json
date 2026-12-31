@@ -1,0 +1,129 @@
+[
+  {
+    "id": "TF-1042",
+    "name": "Atlas Manufacturing LLC",
+    "industry": "Precision parts manufacturing",
+    "sites": [
+      {
+        "city": "Dallas, TX",
+        "building": 3700000,
+        "contents": 1100000
+      },
+      {
+        "city": "Plano, TX",
+        "building": 2900000,
+        "contents": 1100000
+      },
+      {
+        "city": "Fort Worth, TX",
+        "building": 2500000,
+        "contents": 700000
+      }
+    ],
+    "ageHours": 22,
+    "claimCount": 2,
+    "applicationUSD": 9800000,
+    "glUSD": 1000000,
+    "revenueUSD": 25000000,
+    "reply": {
+      "body": "The application used an old valuation. We confirm the three locations in the attached schedule from our initial submission total $12,000,000. Please use that value in place of $9,800,000. No other field has changed.",
+      "confirmedUSD": 12000000
+    }
+  },
+  {
+    "id": "TF-1043",
+    "name": "Cedar Books LLC",
+    "industry": "Book distribution",
+    "sites": [
+      {
+        "city": "Salem, OR",
+        "building": 3500000,
+        "contents": 1000000
+      },
+      {
+        "city": "Bend, OR",
+        "building": 2200000,
+        "contents": 700000
+      },
+      {
+        "city": "Eugene, OR",
+        "building": 1800000,
+        "contents": 800000
+      }
+    ],
+    "ageHours": 11,
+    "claimCount": 0,
+    "applicationUSD": 10000000,
+    "glUSD": 2000000,
+    "revenueUSD": 17200000
+  },
+  {
+    "id": "TF-1044",
+    "name": "Harbor Linen Co.",
+    "industry": "Commercial laundry",
+    "sites": [
+      {
+        "city": "Tampa, FL",
+        "building": 1200000,
+        "contents": 800000
+      },
+      {
+        "city": "Orlando, FL",
+        "building": 950000,
+        "contents": 750000
+      },
+      {
+        "city": "Ocala, FL",
+        "building": 1100000,
+        "contents": 500000
+      }
+    ],
+    "ageHours": 16,
+    "claimCount": null,
+    "applicationUSD": 5300000,
+    "glUSD": 1000000,
+    "revenueUSD": 11400000,
+    "reply": {
+      "body": "Please find the outstanding loss report attached. There were no claims in the period.",
+      "claimCount": 0
+    }
+  },
+  {
+    "id": "TF-1045",
+    "name": "Northline Rigging LLC",
+    "industry": "Tower crane rental with operators",
+    "sites": [
+      {
+        "city": "Canton, OH",
+        "building": 1100000,
+        "contents": 1700000
+      },
+      {
+        "city": "Akron, OH",
+        "building": 900000,
+        "contents": 1300000
+      },
+      {
+        "city": "Medina, OH",
+        "building": 850000,
+        "contents": 1750000
+      }
+    ],
+    "ageHours": 6,
+    "claimCount": 1,
+    "applicationUSD": 7600000,
+    "glUSD": 1000000,
+    "revenueUSD": 20900000
+  },
+  {
+    "id": "TF-1046",
+    "name": "Alder Design Group",
+    "industry": "Interior design consulting",
+    "sites": [],
+    "ageHours": 3,
+    "claimCount": 0,
+    "applicationUSD": null,
+    "glUSD": 3000000,
+    "revenueUSD": 9300000
+  }
+]

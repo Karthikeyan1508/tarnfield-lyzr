@@ -1,0 +1,10 @@
+From: Jordan Lee <jordan@summit.example>
+To: intake@tarnfield.example
+Subject: Re: TF-1042 / Atlas Manufacturing LLC
+
+Hi Dana,
+
+The application used an old valuation. We confirm the three locations in the attached schedule from our initial submission total $12,000,000. Please use that value in place of $9,800,000. No other field has changed.
+
+Thanks,
+Jordan
