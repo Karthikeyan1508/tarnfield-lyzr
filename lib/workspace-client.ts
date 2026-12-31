@@ -1,10 +1,29 @@
-import type { Decision } from "./decisions"
+import type { Decision, Reviewer } from "./decisions"
 import type { BrokerState } from "./agents/broker"
 import type { BriefState } from "./agents/brief"
 import type { AgentState } from "./agents/document"
 import type { Imported, CorrectionPreview } from "./intake/model"
 
-export type StaffSession = { name: string; role: string }
+export type StaffSession = {
+  id: string
+  name: string
+  role: string
+  reviewers: Reviewer[]
+}
+
+export async function submitReferral(
+  reviewId: string,
+  assignmentId: string | null,
+  reason: string,
+  change: { assigneeId: string } | { action: "quote" | "decline" }
+): Promise<Decision> {
+  return (
+    await request(
+      "referral",
+      JSON.stringify({ reviewId, assignmentId, reason, ...change })
+    )
+  ).json()
+}
 export type WorkspaceState = {
   demo?: boolean
   staff?: StaffSession

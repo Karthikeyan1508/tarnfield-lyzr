@@ -80,7 +80,7 @@ A GL-only case within the pilot limit uses ordinary authority. An unresolved pro
 
 C-01 covers incomplete or unsupported evidence. L-05 flags a short history. L-90 flags freshness or date problems. C-02 records reconciliation. P-10 and P-50 identify the higher authority tiers. S-01 means ordinary review is possible. No finding is a quote or a decline.
 
-An insert into decisions needs an active underwriter, senior or chief and a nonblank rationale. The database rejects a superseded review, an unresolved hold, an expired report, duplicate actions and insufficient quotation authority. A guide exception permits only refer. The pilot applies these blocks to the first decision. The subsequent senior resolution of an exception remains a separate workflow to design. Assistants and compliance users cannot make decisions.
+An insert into decisions needs an active underwriter, senior or chief and a nonblank rationale. The database rejects a superseded review, an unresolved hold, an expired report, duplicate actions and insufficient quotation authority. A guide exception permits only refer. The pilot applies these blocks to the first decision. A referred review can receive separate assignment and resolution events in audit_events. Only the assigned senior or chief, distinct from the initial referrer, can resolve it. Resolution rechecks authority and report age. See the README for the pilot assumptions. Assistants and compliance users cannot make decisions.
 
 Rows for the evidence, guides, reviews, outcomes and audit trail reject ordinary updates and deletes. These controls preserve a history for the app. A database administrator with the power to change schema and triggers remains privileged. This is a pilot, with no claim of certified regulatory compliance.
 

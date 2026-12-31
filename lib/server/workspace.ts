@@ -62,18 +62,25 @@ export async function authenticate(key: string): Promise<Staff | undefined> {
 }
 export const lockSQL = `select s.id from tarnfield.submissions s
  join tarnfield.reviews r on r.submission_id=s.id where r.id=$1 for update of s`
-// Keep the oldest open cases and most recent decisions independently so
-// completed reviews cannot crowd out open work.
+// Independently cap open work, unresolved referrals and final outcomes.
 const inboxSQL = `with queue as (
  select s.id,r.id as review_id,
- row_number() over (partition by (d.review_id is null) order by d.decided_at desc,s.received_at,s.number) as position
+ row_number() over (partition by case when d.review_id is null then 'open'
+   when d.action='refer' and resolution.at is null then 'pending' else 'closed' end
+   order by coalesce(resolution.at,case when d.action<>'refer' then d.decided_at end) desc,
+   d.decided_at,s.received_at,s.number) as position
  from tarnfield.submissions s
  cross join lateral (select id from tarnfield.reviews where submission_id=s.id order by revision desc limit 1) r
  left join tarnfield.decisions d on d.review_id=r.id
+ left join lateral (select occurred_at as at from tarnfield.audit_events
+   where review_id=r.id and event='referral_resolved' order by id desc limit 1) resolution on d.action='refer'
  where ($1::uuid is null or s.id=$1)
 )
 select s.number,s.received_at,a.name as author,r.id as review_id,r.revision,r.packet,r.result,r.reviewed_on::text,
  case when d.review_id is not null then jsonb_build_object(
+ 'actorId',d.actor_id,'events',coalesce((select jsonb_agg(
+    e.detail || jsonb_build_object('id',e.id::text,'event',e.event,'at',e.occurred_at,'actorId',e.actor_id) order by e.id)
+    from tarnfield.audit_events e where e.review_id=r.id and e.event in ('referral_assigned','referral_resolved')),'[]'::jsonb),
  'actor',reviewer.name,'role',d.actor_role,'action',d.action,'reason',d.reason,'at',d.decided_at) end as decision,
  (select jsonb_object_agg(d.sha256,d.id) from tarnfield.documents d where d.submission_id=s.id) as docs,
  (select coalesce(jsonb_agg(jsonb_build_object('title', 'Earlier '||d.kind, 'filename',d.filename,'source','Superseded evidence','documentId',d.id) order by d.filename),'[]')

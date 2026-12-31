@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { homeView, type View } from "@/lib/workspace-views"
 import { Inbox } from "@/components/inbox"
 import { WorkspaceHeader } from "@/components/workspace-header"
 import { Button } from "@/components/ui/button"
@@ -18,6 +19,10 @@ export function Workspace({ preview }: { preview: boolean }) {
   )
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  const [selectedView, setView] = useState<View>()
+  const [practice, setPractice] = useState(false)
+  const staff = practice ? undefined : state?.staff
+  const view = selectedView ?? homeView(staff?.role)
   useEffect(() => {
     if (preview) return
     let active = true
@@ -110,12 +115,28 @@ export function Workspace({ preview }: { preview: boolean }) {
   return (
     <>
       <WorkspaceHeader
-        staff={state.staff}
+        view={view}
+        onView={setView}
+        staff={staff}
+        onSwitchWorkspace={
+          state.staff
+            ? () => {
+                if (practice) window.location.reload()
+                else {
+                  setError("")
+                  setView(undefined)
+                  setPractice(true)
+                }
+              }
+            : undefined
+        }
         onExit={
           state.staff
             ? async () => {
                 try {
                   await signOut()
+                  setPractice(false)
+                  setView(undefined)
                   setState({})
                   setError("")
                 } catch {
@@ -125,7 +146,10 @@ export function Workspace({ preview }: { preview: boolean }) {
                 }
               }
             : !preview && state.demo && state.records
-              ? () => setState({})
+              ? () => {
+                  setView(undefined)
+                  setState({})
+                }
               : undefined
         }
       />
@@ -135,7 +159,12 @@ export function Workspace({ preview }: { preview: boolean }) {
             {error}
           </p>
         )}
-        <Inbox staff={state.staff} initial={state.records ?? []} />
+        <Inbox
+          key={staff?.id ?? "demo"}
+          view={view}
+          staff={staff}
+          initial={practice ? [] : (state.records ?? [])}
+        />
       </main>
     </>
   )

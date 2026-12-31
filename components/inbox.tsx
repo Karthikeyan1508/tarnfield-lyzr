@@ -11,7 +11,14 @@ import {
   SearchX,
   X,
 } from "lucide-react"
-import { decisionLabels } from "@/lib/decisions"
+import {
+  decisionLabels,
+  outcome,
+  reviewerName,
+  type Decision,
+} from "@/lib/decisions"
+import { views, viewStaff, type View } from "@/lib/workspace-views"
+import type { StaffSession } from "@/lib/workspace-client"
 import { IntakeDialog } from "@/components/intake-dialog"
 import type { Imported } from "@/lib/intake/model"
 import { CaseStatus, IndustryMark } from "@/components/case-labels"
@@ -116,15 +123,17 @@ function SearchBox({
   )
 }
 
+type Case = Submission & { decision?: Decision | null }
 type QueueProps = {
-  rows: Submission[]
+  rows: Case[]
   oldest: boolean
   reverse: () => void
   open: (id: string) => void
 }
 
 function Queue({ rows, oldest, reverse, open }: QueueProps) {
-  const decided = !!rows[0]?.imported?.remote?.decision
+  const decided = !!rows[0]?.decision
+  const pending = outcome(rows[0]?.decision)?.action === "refer"
   const Arrow = oldest ? ArrowDown : ArrowUp
   return (
     <Table aria-label="Insurance submissions">
@@ -136,16 +145,26 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
           </TableHead>
           <TableHead className="hidden sm:table-cell">Status</TableHead>
           <TableHead className="hidden md:table-cell">
-            {decided ? "Reviewer" : "Next step"}
+            {pending ? "Assigned to" : decided ? "Reviewer" : "Next step"}
           </TableHead>
           <TableHead
             className="w-20"
             aria-sort={
-              decided ? "descending" : oldest ? "ascending" : "descending"
+              pending
+                ? "ascending"
+                : decided
+                  ? "descending"
+                  : oldest
+                    ? "ascending"
+                    : "descending"
             }
           >
             {decided ? (
-              "Decided"
+              pending ? (
+                "Referred"
+              ) : (
+                "Decided"
+              )
             ) : (
               <Button
                 variant="ghost"
@@ -195,13 +214,10 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                     {file.effectiveDate || "Start unknown"}
                   </span>
                   <span className="mt-1 sm:hidden">
-                    <CaseStatus
-                      held={file.held}
-                      decision={file.imported?.remote?.decision}
-                    />
+                    <CaseStatus held={file.held} decision={file.decision} />
                   </span>
                   <span className="text-xs text-muted-foreground md:hidden">
-                    {file.imported?.remote?.decision?.actor ?? file.action}
+                    {reviewerName(file.decision) ?? file.action}
                   </span>
                 </div>
               </div>
@@ -215,19 +231,17 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
               </div>
             </TableCell>
             <TableCell className="hidden sm:table-cell">
-              <CaseStatus
-                held={file.held}
-                decision={file.imported?.remote?.decision}
-              />
+              <CaseStatus held={file.held} decision={file.decision} />
             </TableCell>
             <TableCell className="hidden whitespace-normal md:table-cell">
-              {file.imported?.remote?.decision?.actor ?? file.action}
+              {reviewerName(file.decision) ?? file.action}
             </TableCell>
             <TableCell className="text-muted-foreground tabular-nums">
-              {file.imported?.remote
+              {file.decision || file.imported?.remote
                 ? new Date(
-                    file.imported.remote.decision?.at ??
-                      file.imported.receivedAt
+                    outcome(file.decision)?.at ??
+                      file.imported?.receivedAt ??
+                      ""
                   ).toLocaleDateString("en-US", {
                     month: "short",
                     day: "numeric",
@@ -259,28 +273,49 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
 
 export function Inbox({
   staff,
+  view,
   initial,
 }: {
-  staff?: { role: string }
+  staff?: StaffSession
+  view: View
   initial: Imported[]
 }) {
   const [query, setQuery] = useState("")
-  const [tab, setTab] = useState("all")
+  const operator = viewStaff(view, staff)
+  const start =
+    view === "senior" ? "referrals" : view === "underwriter" ? "ready" : "all"
+  const [tab, setTab] = useState(start)
+  const [previousView, setPreviousView] = useState(view)
+  const [practice, setPractice] = useState<Record<string, Decision>>({})
   const [oldest, setOldest] = useState(true)
   const [selected, setSelected] = useState<string | null>(null)
   const [notes, setNotes] = useState<Record<string, Verification>>({})
   const [imports, setImports] = useState<Imported[]>(initial)
-  const cases = [
+  if (previousView !== view) {
+    setPreviousView(view)
+    setTab(start)
+    setQuery("")
+    setSelected(null)
+  }
+  const cases: Case[] = [
     ...imports.map(prepareImport),
     ...(staff
       ? []
       : samples.map((sample) => prepare(sample, notes[sample.id]))),
-  ]
+  ].map((file) => ({
+    ...file,
+    decision: staff ? file.imported?.remote?.decision : practice[file.id],
+  }))
   const current = cases.find((row) => row.id === selected)
-  const openCases = cases.filter((row) => !row.imported?.remote?.decision)
-  const decided = cases.filter((row) => row.imported?.remote?.decision)
-  const decisionTime = (row: Submission) =>
-    Date.parse(row.imported?.remote?.decision?.at ?? "")
+  const openCases = cases.filter((row) => !row.decision)
+  const referrals = cases.filter(
+    (row) => outcome(row.decision)?.action === "refer"
+  )
+  const decided = cases.filter(
+    (row) => row.decision && outcome(row.decision)?.action !== "refer"
+  )
+  const decisionTime = (row: Case) =>
+    Date.parse(outcome(row.decision)?.at ?? "")
   const groups = [
     {
       id: "all",
@@ -300,8 +335,14 @@ export function Inbox({
       short: "Ready",
       rows: openCases.filter((row) => !row.held),
     },
-    ...(staff
+    ...(staff || view !== "assistant" || referrals.length || decided.length
       ? [
+          {
+            id: "referrals",
+            name: "Referrals",
+            short: "Referrals",
+            rows: referrals,
+          },
           {
             id: "decided",
             name: "Decisions",
@@ -319,22 +360,24 @@ export function Inbox({
         row.name,
         row.industry,
         row.action,
-        row.imported?.remote?.decision
-          ? decisionLabels[row.imported.remote.decision.action]
-          : "",
+        row.decision ? decisionLabels[outcome(row.decision)!.action] : "",
+        reviewerName(row.decision) ?? "",
+        row.decision?.actor ?? "",
         row.coverage,
         row.imported?.reference ?? "",
         row.sender,
       ].some((value) => value.toLowerCase().includes(needle))
     )
     .sort((a, b) =>
-      tab === "decided"
-        ? decisionTime(b) - decisionTime(a)
-        : (oldest ? 1 : -1) *
-          (b.ageHours - a.ageHours ||
-            (a.imported?.receivedAt ?? "").localeCompare(
-              b.imported?.receivedAt ?? ""
-            ))
+      tab === "referrals"
+        ? decisionTime(a) - decisionTime(b)
+        : tab === "decided"
+          ? decisionTime(b) - decisionTime(a)
+          : (oldest ? 1 : -1) *
+            (b.ageHours - a.ageHours ||
+              (a.imported?.receivedAt ?? "").localeCompare(
+                b.imported?.receivedAt ?? ""
+              ))
     )
   const reset = () => {
     setQuery("")
@@ -349,7 +392,12 @@ export function Inbox({
             Submission inbox
           </h1>
           <p className="text-sm text-muted-foreground">
-            Commercial property and general liability
+            {views[view]} view ·{" "}
+            {operator.role === "compliance"
+              ? "Read only for your account"
+              : staff
+                ? "Shared inbox"
+                : "Sample workspace · Changes last until refresh"}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -364,7 +412,7 @@ export function Inbox({
             <span className="sm:hidden">Review</span>
             <ArrowRight data-icon="inline-end" />
           </Button>
-          {(!staff || staff.role === "assistant") && (
+          {operator.role === "assistant" && (
             <IntakeDialog
               connected={!!staff}
               previous={imports}
@@ -382,10 +430,10 @@ export function Inbox({
         onValueChange={(value) => setTab(String(value))}
         className="gap-4"
       >
-        <div className="flex flex-col-reverse justify-between gap-4 md:flex-row md:items-center">
+        <div className="flex flex-col-reverse justify-between gap-4 lg:flex-row lg:items-center">
           <TabsList
             aria-label="Submission stage"
-            className="max-w-full justify-start overflow-x-auto sm:w-fit"
+            className="max-w-full min-w-0 justify-start overflow-x-auto sm:w-fit"
           >
             {groups.map((group) => (
               <TabsTrigger
@@ -464,17 +512,27 @@ export function Inbox({
           <SubmissionReview
             key={current.imported?.remote?.reviewId ?? current.id}
             file={current}
-            role={staff?.role ?? ""}
+            role={operator.role}
+            operator={operator}
+            decision={current.decision}
             onDecided={(decision) => {
-              setImports((previous) =>
-                previous.map((row) =>
-                  row.id === current.id && row.remote
-                    ? { ...row, remote: { ...row.remote, decision } }
-                    : row
+              if (!staff)
+                setPractice((previous) => ({
+                  ...previous,
+                  [current.id]: decision,
+                }))
+              else
+                setImports((previous) =>
+                  previous.map((row) =>
+                    row.id === current.id && row.remote
+                      ? { ...row, remote: { ...row.remote, decision } }
+                      : row
+                  )
                 )
-              )
               setQuery("")
-              setTab("decided")
+              setTab(
+                outcome(decision)?.action === "refer" ? "referrals" : "decided"
+              )
             }}
             onSaved={(updated) =>
               setImports((previous) =>

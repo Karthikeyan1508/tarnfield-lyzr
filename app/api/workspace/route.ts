@@ -15,6 +15,7 @@ import { loadBriefState, startBrief } from "@/lib/server/brief-runs"
 import { loadBrokerState, startBroker } from "@/lib/server/broker-runs"
 
 import { isUnderwriter } from "@/lib/decisions"
+import { referralReviewers, saveReferral } from "@/lib/server/referrals"
 import { recordDecision } from "@/lib/server/decision"
 import { approveDraft, correctEvidence } from "@/lib/server/follow-up"
 
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
           ? 16 * 1024 * 1024
           : op === "correction-preview" || op === "correction-save"
             ? 6 * 1024 * 1024
-            : op === "broker-approve" || op === "decision"
+            : op === "broker-approve" || op === "decision" || op === "referral"
               ? 16384
               : 1024)
     )
@@ -64,7 +65,11 @@ export async function POST(req: NextRequest) {
     const staff = await authenticate(key)
     if (!staff) return json({ error: "Sign in with an active staff key." }, 401)
     if (op === "login" || op === "session") {
-      const res = json({ staff, records: await listInbox() })
+      const [records, reviewers] = await Promise.all([
+        listInbox(),
+        isUnderwriter(staff.role) ? referralReviewers() : [],
+      ])
+      const res = json({ staff: { ...staff, reviewers }, records })
       if (op === "login")
         res.cookies.set(cookie, key, {
           httpOnly: true,
@@ -110,6 +115,17 @@ export async function POST(req: NextRequest) {
       if (staff.role !== "assistant")
         return json({ error: "An assistant must start the broker check." }, 403)
       return json(await startBroker(await req.text(), staff))
+    }
+    if (op === "referral") {
+      if (!isUnderwriter(staff.role))
+        return json(
+          { error: "Only underwriting staff can manage referrals." },
+          403
+        )
+      return json(
+        await saveReferral(await req.json().catch(() => null), staff),
+        201
+      )
     }
     if (op === "decision") {
       if (!isUnderwriter(staff.role))

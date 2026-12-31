@@ -1,3 +1,22 @@
+Tarnfield | Workspace views and independent referral resolution
+
+2026-12-31 UTC | Synthetic submissions only
+PASS 146 offline tests, TypeScript, ESLint and Next.js production build.
+PASS Isolated API checks covered reassignment, stale assignment IDs,
+     unauthorized access, self-review, revoked access, competing resolutions,
+     mandatory referral and the $50M senior quote limit.
+PASS Browser with disposable PostgreSQL and synthetic staff. Assigned corrected
+     Birchway ($10.8M) and Cedar ($10M), recorded a test quote and a test decline
+     respectively, then verified both outcomes after reload.
+PASS Shared assistant session. Other views were read-only. Switched to sample
+     cases, referred Cedar, assigned Demo senior and recorded a practice quote.
+     Returned to the unchanged shared inbox without entering another key.
+PASS Authenticated shared reads with existing assistant and underwriter keys.
+     Verified eight originals and six saved agent reports. Birchway remains on
+     hold and Cedar ready. Two reviews, 32 audit events, no decisions or messages.
+     No senior or chief account was provisioned. Shared assignment needs an
+     eligible reviewer. No changes to Neon credentials, schema or Lyzr agents.
+
 Tarnfield | Lyzr SuperFlow orchestration
 
 2026-12-31 UTC | Saved private draft | Synthetic submissions only

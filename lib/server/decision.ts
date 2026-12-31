@@ -70,6 +70,8 @@ export async function recordDecision(
     if (!saved.length) throw new IntakeFailure(unavailable)
     const row = saved[0]
     return {
+      actorId: staff.id,
+      events: [],
       action: row.action,
       reason: row.reason,
       actor: row.actor,

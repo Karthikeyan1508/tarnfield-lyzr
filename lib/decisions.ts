@@ -14,24 +14,58 @@ export const decisionLabels = {
   decline: "Declined",
   refer: "Referred",
 }
-export type Decision = {
-  action: keyof typeof decisionLabels
-  reason: string
+export type Reviewer = { id: string; name: string; role: "senior" | "cuo" }
+type Signature = {
+  actorId: string
   actor: string
   role: keyof typeof roleTitles
   at: string
+  reason: string
+}
+export type ReferralEvent = Signature & { id: string } & (
+    | {
+        event: "referral_assigned"
+        assigneeId: string
+        assignee: string
+        assigneeRole: Reviewer["role"]
+      }
+    | { event: "referral_resolved"; action: "quote" | "decline" }
+  )
+export type Decision = Signature & {
+  events: ReferralEvent[]
+  action: keyof typeof decisionLabels
+}
+
+export function outcome(decision?: Decision | null) {
+  const last = decision?.events.at(-1)
+  return last?.event === "referral_resolved" ? last : decision
+}
+export function reviewerName(decision?: Decision | null) {
+  const last = decision?.events.at(-1)
+  if (last?.event === "referral_assigned") return last.assignee
+  if (decision?.action === "refer" && !last) return "Unassigned"
+  return outcome(decision)?.actor
 }
 
 type Remote = NonNullable<Imported["remote"]>
 // Presentation only. The database checks the saved evidence again at commit.
 export function decisionOptions(
   role: string,
-  remote: Remote,
+  remote: Pick<Remote, "result" | "decision">,
   packet: Pick<Imported["packet"], "claimCount" | "lossPeriod">,
-  day = easternDay()
+  day = easternDay(),
+  resolving = false
 ) {
   const { result } = remote
-  if (remote.decision || !isUnderwriter(role)) return null
+  if (!isUnderwriter(role)) return null
+  if (resolving) {
+    if (
+      role === "underwriter" ||
+      outcome(remote.decision)?.action !== "refer" ||
+      remote.decision?.events.at(-1)?.event !== "referral_assigned"
+    )
+      return null
+  } else if (remote.decision) return null
   if (result.finding === "HOLD" || result.issues.length)
     return {
       blocked: true,
@@ -44,7 +78,8 @@ export function decisionOptions(
         "The loss history needs a fresh review. Ask an assistant for updated evidence.",
     } as const
   const referOnly =
-    result.requiresReferral || result.finding === "REFERRAL_REQUIRED"
+    !resolving &&
+    (result.requiresReferral || result.finding === "REFERRAL_REQUIRED")
   const min =
     result.authority && isUnderwriter(result.authority)
       ? result.authority
@@ -60,7 +95,9 @@ export function decisionOptions(
       : !canQuote
         ? "Quoting requires " +
           (min ? roleTitles[min] : "a verified authority level") +
-          ". You may decline or refer."
+          (resolving
+            ? ". You may decline or reassign."
+            : ". You may decline or refer.")
         : "Review the evidence before choosing an outcome.",
   } as const
 }

@@ -220,7 +220,7 @@ test("Cedar at exactly $10M can be quoted once and becomes read-only", async () 
 })
 
 // Separate submissions keep the original fixtures and their append-only history intact.
-async function variation(tweaks = {}, result = {}) {
+async function variation(tweaks = {}, result = {}, source = cedar.reviewId) {
   const id = randomUUID(),
     reviewId = randomUUID()
   await db.query(
@@ -230,13 +230,7 @@ async function variation(tweaks = {}, result = {}) {
   await db.query(
     `insert into tarnfield.reviews(id,submission_id,revision,guide_version,reviewed_on,packet,result)
   select $1,$2,1,guide_version,reviewed_on,packet||$3::jsonb,result||$4::jsonb from tarnfield.reviews where id=$5`,
-    [
-      reviewId,
-      id,
-      JSON.stringify(tweaks),
-      JSON.stringify(result),
-      cedar.reviewId,
-    ]
+    [reviewId, id, JSON.stringify(tweaks), JSON.stringify(result), source]
   )
   return { reviewId }
 }
@@ -266,4 +260,172 @@ test("Cedar variants cover competing actions at $10M, referral-only exceptions, 
   assert.equal((await answer.json()).action, "refer")
   const expired = await variation({ lossPeriod: { issued: "2020-01-01" } })
   assert.equal((await post("cuo", choose(expired, "refer"))).status, 422)
+})
+
+const referral = (role, review, assignmentId, change) =>
+  post(
+    role,
+    { reviewId: review.reviewId, assignmentId, reason, ...change },
+    "referral"
+  )
+const assign = (role) => ({ assigneeId: people[role].id })
+const quote = { action: "quote" },
+  decline = { action: "decline" }
+async function saved(response) {
+  assert.equal(response.status, 201)
+  return response.json()
+}
+test("corrected Birchway keeps the initial referral and requires the current independent assignee", async () => {
+  const corrected = (await listInbox()).find((row) => row.remote.revision === 2)
+  const review = await variation({}, {}, corrected.remote.reviewId)
+  const initial = await saved(
+    await post("underwriter", choose(review, "refer"))
+  )
+  assert.deepEqual(initial.events, [])
+  const session = await (await post("underwriter", {}, "session")).json()
+  assert.deepEqual(
+    session.staff.reviewers.map((r) => r.role),
+    ["cuo", "senior"]
+  )
+  assert.deepEqual(Object.keys(session.staff.reviewers[0]).sort(), [
+    "id",
+    "name",
+    "role",
+  ])
+  assert.deepEqual(
+    (await (await post("assistant", {}, "session")).json()).staff.reviewers,
+    []
+  )
+  for (const [role, status] of [
+    [null, 401],
+    ["assistant", 403],
+    ["compliance", 403],
+  ])
+    assert.equal(
+      (await referral(role, review, null, assign("senior"))).status,
+      status
+    )
+  for (const invalid of [
+    assign("underwriter"),
+    assign("assistant"),
+    quote,
+    { ...assign("senior"), actorId: staff.id },
+    { ...assign("cuo"), reason: "  " },
+    { ...assign("senior"), ...quote },
+  ])
+    assert.equal(
+      (await referral("underwriter", review, null, invalid)).status,
+      422
+    )
+  assert.equal(
+    (await referral("cuo", cedar, null, assign("senior"))).status,
+    422
+  )
+  const first = await saved(
+    await referral("underwriter", review, null, assign("senior"))
+  )
+  const id = first.events[0].id
+  assert.equal(first.events[0].assigneeId, people.senior.id)
+  for (const change of [assign("senior"), quote, { action: "refer" }])
+    assert.equal((await referral("cuo", review, id, change)).status, 422)
+  assert.equal(
+    (await referral("underwriter", review, null, assign("cuo"))).status,
+    422
+  )
+  const second = await saved(
+    await referral("underwriter", review, id, assign("cuo"))
+  )
+  const third = await saved(
+    await referral("cuo", review, second.events[1].id, assign("senior"))
+  )
+  assert.equal((await referral("senior", review, id, quote)).status, 422)
+  const latest = third.events[2].id
+  const results = await Promise.all(
+    [quote, decline].map((change) => referral("senior", review, latest, change))
+  )
+  assert.deepEqual(results.map((r) => r.status).sort(), [201, 422])
+  assert.equal(
+    (await referral("underwriter", review, latest, assign("cuo"))).status,
+    422
+  )
+  const record = (await listInbox()).find(
+    (row) => row.remote.reviewId === review.reviewId
+  )
+  assert.equal(record.remote.result.propertyUSD, 10800000)
+  const final = record.remote.decision
+  assert.equal(final.actorId, people.underwriter.id)
+  assert.equal(final.action, "refer")
+  assert.equal(final.events.length, 4)
+  assert.equal(final.events[3].event, "referral_resolved")
+  assert.equal(final.events[3].actorId, people.senior.id)
+  assert.equal(
+    final.events[3].action,
+    (await results.find((r) => r.ok).json()).events.at(-1).action
+  )
+})
+test("Cedar rejects a referring senior, inactive reviewers and stale access, then records an independent decline", async () => {
+  const review = await variation()
+  await saved(await post("senior", choose(review, "refer")))
+  assert.equal(
+    (await referral("senior", review, null, assign("senior"))).status,
+    422
+  )
+  const current = await saved(
+    await referral("cuo", review, null, assign("cuo"))
+  )
+  const id = current.events[0].id
+  const { saveReferral } = await import("../lib/server/referrals.ts")
+  await db.query("update tarnfield.staff set active=false where id=$1", [
+    people.cuo.id,
+  ])
+  try {
+    await assert.rejects(
+      saveReferral(
+        { ...review, assignmentId: id, ...quote, reason },
+        people.cuo
+      ),
+      /unavailable/
+    )
+    assert.equal((await referral("cuo", review, id, decline)).status, 401)
+  } finally {
+    await db.query("update tarnfield.staff set active=true where id=$1", [
+      people.cuo.id,
+    ])
+  }
+  const final = await saved(await referral("cuo", review, id, decline))
+  assert.equal(final.events[1].action, "decline")
+  assert.equal((await referral("cuo", review, id, quote)).status, 422)
+})
+test("Cedar guide referrals honor the senior ceiling and require chief approval above it", async () => {
+  for (const propertyUSD of [10000000, 50000000, 50000001]) {
+    const review = await variation(
+      { glUSD: 2000001 },
+      {
+        propertyUSD,
+        finding: "REFERRAL_REQUIRED",
+        requiresReferral: true,
+        authority: propertyUSD > 50000000 ? "cuo" : "senior",
+      }
+    )
+    await saved(await post("underwriter", choose(review, "refer")))
+    const assigned = await saved(
+      await referral("senior", review, null, assign("senior"))
+    )
+    const id = assigned.events[0].id
+    const response = await referral("senior", review, id, quote)
+    if (propertyUSD > 50000000) {
+      assert.equal(response.status, 422)
+      const reassigned = await saved(
+        await referral("senior", review, id, assign("cuo"))
+      )
+      assert.equal(
+        (
+          await saved(
+            await referral("cuo", review, reassigned.events[1].id, quote)
+          )
+        ).events[2].role,
+        "cuo"
+      )
+    } else assert.equal((await saved(response)).events[1].action, "quote")
+  }
 })

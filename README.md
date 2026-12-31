@@ -76,6 +76,12 @@ Use synthetic training cases only. The shared inbox records approvals and revisi
 
 For the training date of December 31, 2026, the $10.8M Birchway confirmation routes to senior review. A reissued Cedar loss report with the same zero claims leaves standard review unchanged. The live guide uses the current Eastern date and checks report freshness again. A human underwriter still owns any quote, decline or referral. No schema migration or new credentials are required.
 
+## Switching views
+
+Use the top-right profile menu to change views, sign out or exit the demo. Assistant opens intake, Underwriter opens Ready for review, and Senior underwriter opens Referrals. Your search clears when you switch. The shared inbox keeps your signed-in identity. Other views are read-only. A chief uses the Senior underwriter view with chief authority. Compliance is always read-only.
+
+To demonstrate the handoff without any credentials, select **Explore sample cases** at sign-in or in the profile menu. If signed in, **Return to shared inbox** exits practice and reloads your session. Switch to **Underwriter**, open Cedar Books and confirm **Refer** with a reason. Choose **Assign reviewer → Demo senior**, explain the assignment and confirm. Return to the inbox, switch to **Senior underwriter** and open Cedar in **Referrals**. Review the original reason and evidence, then confirm a practice quote or decline. **Decisions** shows the outcome. The sample identities and decisions exist only in this tab until refresh or exit. This walkthrough uses the fixed demo review date and makes no shared writes.
+
 ## Human underwriting decisions
 
 Use synthetic submissions only. This step uses the existing decision and audit tables. It needs no migration, model change or additional Lyzr key.
@@ -84,7 +90,14 @@ Use synthetic submissions only. This step uses the existing decision and audit t
 2. Open a submission. Check the guide, current revision, source files, any saved agent reports and earlier corrections. The underwriter chooses the outcome. No option is preselected. Unresolved evidence or expired loss history blocks all three actions.
 3. Choose **Quote**, **Decline** or **Refer**. Only Refer is available for a guide exception. The fictional guide allows a standard underwriter to quote through $10M of property value. Above $10M through $50M requires senior or chief authority. Only the chief can quote above $50M. These limits restrict quoting. An authorized underwriter can still decline or refer an otherwise eligible review.
 4. Enter a reason, choose **Review decision**, verify the applicant, revision, limits, action and reason, then confirm. Back allows edits. Cancel exits without a write. Confirmation permanently records the outcome. A quote does not calculate a premium or bind coverage. No action sends an email, assigns work or changes a policy.
-5. Open **Decisions** to find recent outcomes. Review and History show the decision, reason, time, staff name and role. The evidence and existing reports remain readable. A decided review cannot accept a second decision, a new correction or a new broker approval. Recording Refer completes the initial review. Assignment and resolution by another reviewer are separate future work.
+5. Open **Decisions** to find recent outcomes. Review and History show the decision, reason, time, staff name and role. The evidence and existing reports remain readable. A decided review cannot accept a second decision, a new correction or a new broker approval. Refer completes the initial review and moves the case to **Referrals**.
+
+### Assign and resolve referrals
+
+1. Open **Referrals**. The oldest referrals appear first. Search for an applicant, assigned reviewer or “Unassigned”. An unassigned case stays pending until an eligible reviewer is available.
+2. The original referrer, a senior or a chief can select **Assign reviewer** or **Reassign**. Select an active senior or chief other than the original referrer. A reviewer may take another person's referral. Enter the reason, review the name and case, then confirm. The app sends no notification.
+3. The assigned person reviews the evidence and confirms **Quote** or **Decline** with an independent reason. The pilot assumes a completed referral allows a senior or chief to resolve an exception, subject to the same property limits. Above $50M, reassign to a chief for a quote. Confirm these assumptions before operational use.
+4. **Decisions** shows the final outcome and reviewer. **Review** and **History** retain the original referral, each handoff and the resolution. These append-only audit entries reference the original decision through its review. The server locks the submission and rejects stale assignments, duplicate resolutions, superseded reviews, expired loss evidence at resolution and unauthorized actions. Refresh after a conflicting change. The pilot cannot reopen a referred review for new evidence yet.
 
 ### How the decision is checked
 
@@ -120,7 +133,7 @@ Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, 
 
 ### Open a configured workspace
 
-Run `npm run dev` and use the sign-in screen. Use only your personal staff key in the field. In the original private workspace the approved assistant's key was stored in `TARNFIELD_STAFF_KEY` inside the ignored `.env.local` file. This variable is used by the end-to-end test. Normal sign-in checks the supplied key against a hash in PostgreSQL. Never give anyone the complete environment file. Shared mode retrieves up to 200 open cases in oldest-first order and the 200 most recent decisions separately. Use **Explore sample cases** to see the separate replay.
+Run `npm run dev` and use the sign-in screen. Use only your personal staff key in the field. In the original private workspace the approved assistant's key was stored in `TARNFIELD_STAFF_KEY` inside the ignored `.env.local` file. This variable is used by the end-to-end test. Normal sign-in checks the supplied key against a hash in PostgreSQL. Never give anyone the complete environment file. Shared mode retrieves up to 200 open cases in oldest-first order plus up to 200 pending referrals and 200 recent final outcomes separately. Use **Explore sample cases** to see the separate replay.
 
 ### Set up a fresh checkout
 
@@ -254,5 +267,5 @@ For static preview hosting, set `TARNFIELD_STATIC=1` for the build process and s
 
 ## Next engineering steps
 
-1. Design the assignment and resolution of referrals after the first human decision.
+1. Confirm the senior exception policy with the intended reviewers and support fresh evidence if a pending referral expires.
 2. Test a hosted server deployment with the intended reviewers, then record the client presentation.

@@ -15,7 +15,8 @@ import {
   DecisionControls,
   DecisionSummary,
 } from "@/components/underwriting-decision"
-import { isUnderwriter, type Decision } from "@/lib/decisions"
+import type { StaffSession } from "@/lib/workspace-client"
+import { isUnderwriter, outcome, type Decision } from "@/lib/decisions"
 import { ReviewAgents } from "@/components/review-agents"
 import { CaseStatus } from "@/components/case-labels"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -62,6 +63,8 @@ import {
 type ReviewProps = {
   file: Submission
   onVerify: (entry: Verification) => void
+  operator: StaffSession
+  decision?: Decision | null
   onDecided: (decision: Decision) => void
 } & Pick<FollowUpProps, "role" | "onSaved">
 
@@ -300,7 +303,13 @@ function Facts({ file }: { file: Submission }) {
   )
 }
 
-function Review({ file }: { file: Submission }) {
+function Review({
+  file,
+  decision,
+}: {
+  file: Submission
+  decision?: Decision | null
+}) {
   const { applicationUSD, scheduleUSD, result } = file
   const conflict =
     applicationUSD !== null &&
@@ -324,7 +333,7 @@ function Review({ file }: { file: Submission }) {
                 : "All required evidence is present. The requested limits are within the demo guide."
   return (
     <div className="flex flex-col gap-5">
-      {!file.imported?.remote?.decision && (
+      {!decision && (
         <Alert role="status">
           {file.held ? <CircleAlert /> : <ClipboardCheck />}
           <AlertTitle>{file.action}</AlertTitle>
@@ -384,6 +393,8 @@ export function SubmissionReview({
   role,
   onSaved,
   onDecided,
+  operator,
+  decision,
 }: ReviewProps) {
   const remote = file.imported?.remote
   const confirmation = file.imported ? file.confirmation : undefined
@@ -404,7 +415,7 @@ export function SubmissionReview({
           <span className="font-mono text-xs text-muted-foreground">
             {file.id}
           </span>
-          <CaseStatus held={file.held} decision={remote?.decision} />
+          <CaseStatus held={file.held} decision={decision} />
           {remote && (
             <Badge variant="outline">Revision {remote.revision}</Badge>
           )}
@@ -428,9 +439,9 @@ export function SubmissionReview({
         </TabsList>
         <Separator />
         <TabsContent value="review" className="overflow-y-auto p-5 sm:p-6">
-          {remote?.decision && (
+          {decision && (
             <div className="mb-4">
-              <DecisionSummary decision={remote.decision} />
+              <DecisionSummary decision={decision} />
             </div>
           )}
           {remote && remote.revision > 1 && (
@@ -444,7 +455,7 @@ export function SubmissionReview({
               </AlertDescription>
             </Alert>
           )}
-          <Review file={file} />
+          <Review file={file} decision={decision} />
         </TabsContent>
         {file.imported?.remote && (
           <TabsContent value="agent" className="overflow-y-auto p-5 sm:p-6">
@@ -515,14 +526,14 @@ export function SubmissionReview({
                 {file.result.ruleIds.join(", ")}
               </h3>
               <p className="text-muted-foreground">
-                {remote?.decision
+                {decision
                   ? "Guide result · " + file.result.finding.replaceAll("_", " ")
                   : file.action}
               </p>
             </li>
-            {remote?.decision ? (
+            {decision ? (
               <li>
-                <DecisionSummary decision={remote.decision} />
+                <DecisionSummary decision={decision} />
               </li>
             ) : (
               <li>
@@ -540,13 +551,22 @@ export function SubmissionReview({
         </TabsContent>
       </Tabs>
       <SheetFooter className="shrink-0 border-t p-5 sm:p-6">
-        {remote?.decision ? (
+        {decision && outcome(decision)?.action !== "refer" ? (
           <p className="text-sm text-muted-foreground" role="status">
             Decision recorded · Read-only review
           </p>
-        ) : file.imported && remote && isUnderwriter(role) ? (
-          <DecisionControls file={file} role={role} onDecided={onDecided} />
-        ) : file.held && file.reply ? (
+        ) : isUnderwriter(role) ? (
+          <DecisionControls
+            file={file}
+            operator={operator}
+            decision={decision}
+            onDecided={onDecided}
+          />
+        ) : decision ? (
+          <p className="text-sm text-muted-foreground">
+            Awaiting independent underwriting review.
+          </p>
+        ) : role === "assistant" && file.held && file.reply ? (
           <VerifyReply file={file} onVerify={onVerify} />
         ) : (
           <p className="text-sm text-muted-foreground">
