@@ -30,9 +30,15 @@ async function main() {
   if (process.argv.includes("--export")) {
     const schema = z.toJSONSchema(outputSchema)
     delete schema.$schema
+    // Studio expects a named format. Only its inner schema describes the reply.
+    const format = {
+      name: "tarnfield_document_intelligence",
+      strict: true,
+      schema,
+    }
     await writeFile(
       new URL("schema.json", kit),
-      JSON.stringify(schema, null, 2) + "\n"
+      JSON.stringify(format, null, 2) + "\n"
     )
     await writeFile(new URL("birchway.json", kit), agentMessage(docs) + "\n")
     await writeFile(

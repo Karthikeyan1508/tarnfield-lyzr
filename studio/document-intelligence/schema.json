@@ -1,100 +1,104 @@
 {
-  "type": "object",
-  "properties": {
-    "documents": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
+  "name": "tarnfield_document_intelligence",
+  "strict": true,
+  "schema": {
+    "type": "object",
+    "properties": {
+      "documents": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "application",
+                "schedule",
+                "loss",
+                "note",
+                "other"
+              ]
+            }
           },
-          "kind": {
-            "type": "string",
-            "enum": [
-              "application",
-              "schedule",
-              "loss",
-              "note",
-              "other"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "kind"
-        ],
-        "additionalProperties": false
+          "required": [
+            "id",
+            "kind"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "facts": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "field": {
+              "type": "string",
+              "enum": [
+                "legal_name",
+                "operation",
+                "coverage",
+                "effective_date",
+                "annual_revenue_usd",
+                "application_tiv_usd",
+                "schedule_tiv_usd",
+                "gl_per_occurrence_usd",
+                "construction",
+                "claims_count",
+                "loss_window",
+                "loss_issued",
+                "total_incurred_usd"
+              ]
+            },
+            "sourceId": {
+              "type": "string"
+            },
+            "verbatim": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "field",
+            "sourceId",
+            "verbatim"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "concerns": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "sourceId": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "ambiguous",
+                "conflicting",
+                "unreadable",
+                "incomplete"
+              ]
+            }
+          },
+          "required": [
+            "sourceId",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
       }
     },
-    "facts": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "field": {
-            "type": "string",
-            "enum": [
-              "legal_name",
-              "operation",
-              "coverage",
-              "effective_date",
-              "annual_revenue_usd",
-              "application_tiv_usd",
-              "schedule_tiv_usd",
-              "gl_per_occurrence_usd",
-              "construction",
-              "claims_count",
-              "loss_window",
-              "loss_issued",
-              "total_incurred_usd"
-            ]
-          },
-          "sourceId": {
-            "type": "string"
-          },
-          "verbatim": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "field",
-          "sourceId",
-          "verbatim"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "concerns": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "sourceId": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string",
-            "enum": [
-              "ambiguous",
-              "conflicting",
-              "unreadable",
-              "incomplete"
-            ]
-          }
-        },
-        "required": [
-          "sourceId",
-          "reason"
-        ],
-        "additionalProperties": false
-      }
-    }
-  },
-  "required": [
-    "documents",
-    "facts",
-    "concerns"
-  ],
-  "additionalProperties": false
+    "required": [
+      "documents",
+      "facts",
+      "concerns"
+    ],
+    "additionalProperties": false
+  }
 }

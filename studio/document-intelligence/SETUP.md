@@ -31,11 +31,17 @@ The role sets the area of responsibility. The goal describes the outcome. The in
 ## Step 2 · Paste the two configuration files
 
 1. Open **instructions.txt** and paste its entire contents into **Instructions**. Paste plain text without Markdown fences.
-2. Turn on **Structured Output**. Choose **JSON** and, where the builder distinguishes a schema from a sample response, choose **JSON Schema**. Paste all of **schema.json** into the schema field. The root is an object with three required arrays. Keep the schema and instructions separate.
-3. If the model lacks the structured option, choose a compatible model. Keep the application validation enabled regardless of the Studio configuration.
-4. Save the configuration. Choose **Test** to open the playground.
+2. Under **Output Format**, open **Structured Output (JSON)**. Replace the entire field with [schema.json](schema.json), including the outer braces. To copy the complete file from PowerShell in the repository root, run `Get-Content -Raw .\studio\document-intelligence\schema.json | Set-Clipboard`.
+3. Select **Validate**. Wait for **JSON schema is valid**, then select **Save Changes**. Save the agent and open the playground.
+4. Use the two synthetic messages below in separate test sessions. Keep them out of Instructions and Structured Output.
 
-Do not put the example messages into Instructions or train the agent on the files. They represent two different submissions.
+### If validation fails
+
+Studio expects three outer keys. `name` identifies the format as `tarnfield_document_intelligence`, `strict` is the boolean `true`, and `schema` defines the response. If Studio reports missing `name`, `strict` or `schema`, check that you included the outer object.
+
+For `$.type must be 'object'` or `$.additionalProperties must be false`, check the root **inside** `schema`. It must have `"type": "object"` and `"additionalProperties": false`. Each array item also has its own copy of these settings. Check that the paste reaches the final `required` list with all three arrays and both closing braces.
+
+Run `npm run lyzr:examples` to rebuild the file from the app’s validator. The reply itself still contains only `documents`, `facts` and `concerns`. The app validates those arrays and checks their citations independently.
 
 ## Step 3 · Test Birchway
 

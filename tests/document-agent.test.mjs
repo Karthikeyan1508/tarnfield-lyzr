@@ -42,13 +42,28 @@ const output = {
   ],
 }
 
-test("Studio examples and schema match the actual request and runtime contract", async () => {
-  const schema = z.toJSONSchema(outputSchema)
-  delete schema.$schema
-  assert.deepEqual(
-    schema,
-    JSON.parse(await readFile(new URL("schema.json", kit), "utf8"))
-  )
+test("Studio wraps the strict document schema without changing the response", async () => {
+  const studio = JSON.parse(await readFile(new URL("schema.json", kit), "utf8"))
+  assert.equal(studio.name, "tarnfield_document_intelligence")
+  assert.equal(studio.strict, true)
+  const { schema } = studio
+  assert.equal(schema.type, "object")
+  assert.equal(schema.additionalProperties, false)
+  assert.deepEqual(schema.required, ["documents", "facts", "concerns"])
+  for (const key of schema.required) {
+    const array = schema.properties[key]
+    assert.equal(array.type, "array")
+    assert.equal(array.items.type, "object")
+    assert.equal(array.items.additionalProperties, false)
+    assert.deepEqual(array.items.required, Object.keys(array.items.properties))
+  }
+
+  const expected = z.toJSONSchema(outputSchema)
+  delete expected.$schema
+  assert.deepEqual(schema, expected)
+})
+
+test("Studio examples match the actual request", async () => {
   const cedar = await sourceSet(
     new URL("../public/demo/submissions/TF-1043/", import.meta.url)
   )
