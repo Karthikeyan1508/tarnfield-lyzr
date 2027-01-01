@@ -1,3 +1,22 @@
+Tarnfield | Shared Neon referral and senior resolution test
+
+2027-01-01 UTC | Permanent synthetic test copies only
+PASS Authenticated assistant imported two cases labelled [Referral test].
+     Compared the risk facts with the original fixtures and verified the
+     eight stored copy documents. No agent runs or broker approvals.
+PASS IN-3, TF-91047, Birchway. Verified the synthetic confirmation, saved
+     $10.8M on revision 2 and checked the standard quote restriction.
+PASS IN-4, TF-91043, Cedar. Retained $10M and zero claims on revision 1.
+PASS The standard underwriter referred both copies and assigned them to the
+     senior account. A separate senior session recorded the user's chosen
+     test outcomes, quote for IN-3 and decline for IN-4.
+PASS Reopened the inbox as senior, underwriter and assistant. Each outcome
+     referenced its original assignment and evidence revision. Both copies
+     were closed to further decisions. Zero referrals remained pending.
+PASS IN-1 and IN-2 remained open at revision 1 with their original findings,
+     eight matching files, six saved agent reports and unchanged audit counts.
+     Credential files matched before and after. No mail or binding occurred.
+
 Tarnfield | Senior access and corrected evidence form
 
 2027-01-01 UTC | Synthetic submissions only
