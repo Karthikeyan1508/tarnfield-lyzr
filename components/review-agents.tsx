@@ -31,6 +31,7 @@ import {
   underwritingBrief,
   superflow,
   superflowHistory,
+  WorkspaceRequestError,
   type FlowEvent,
   type FlowStatus,
 } from "@/lib/workspace-client"
@@ -221,6 +222,7 @@ function BrokerResult({
 }
 
 type StepProps<T> = {
+  blocked: boolean
   onChange: () => void
   reviewId: string
   load: (
@@ -235,6 +237,7 @@ type StepProps<T> = {
 }
 
 function AgentStep<T>({
+  blocked,
   onChange,
   reviewId,
   load,
@@ -265,7 +268,7 @@ function AgentStep<T>({
     setBusy(true)
     setError("")
     try {
-      setState(await load(reviewId, !refresh))
+      setState(await load(reviewId, !refresh && !blocked))
       onChange()
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to load this review.")
@@ -292,7 +295,7 @@ function AgentStep<T>({
         <Result run={state.last} />
       ) : !state && !error ? (
         <p role="status">Opening the saved review…</p>
-      ) : state && !state.ready ? (
+      ) : blocked && !error ? null : state && !state.ready ? (
         <p>{prerequisite}</p>
       ) : state && !state.configured ? (
         <p>Connect this Lyzr agent in the server environment.</p>
@@ -335,20 +338,51 @@ const stages = {
 export function FlowHistory({ reviewId }: { reviewId: string }) {
   const [events, setEvents] = useState<FlowEvent[]>()
   const [error, setError] = useState("")
+  const [reload, setReload] = useState(0)
   useEffect(() => {
     let active = true
-    superflowHistory(reviewId)
-      .then((items) => {
-        if (active) setEvents(items)
-      })
-      .catch((e) => {
-        if (active) setError(e.message)
-      })
+    let timer: ReturnType<typeof setTimeout>
+    async function refresh() {
+      try {
+        const items = await superflowHistory(reviewId)
+        if (!active) return
+        setEvents(items)
+        setError("")
+        const latest = items[0]
+        if (
+          latest?.recent &&
+          (latest.event.endsWith("_started") ||
+            latest.event === "superflow_progress")
+        )
+          timer = setTimeout(refresh, 5000)
+      } catch {
+        if (active) setError("Could not refresh workflow history.")
+      }
+    }
+    void refresh()
     return () => {
       active = false
+      clearTimeout(timer)
     }
-  }, [reviewId])
-  if (error) return <p className="text-sm text-destructive">{error}</p>
+  }, [reviewId, reload])
+  if (error)
+    return (
+      <li>
+        <Alert variant="attention">
+          <TriangleAlert />
+          <AlertTitle>{error}</AlertTitle>
+          <AlertDescription>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setReload((n) => n + 1)}
+            >
+              Reload history
+            </Button>
+          </AlertDescription>
+        </Alert>
+      </li>
+    )
   if (!events?.length) return null
   // The newest event of each attempt gives its outcome. An execution ID is
   // available from the first progress update, including for failed attempts.
@@ -391,11 +425,15 @@ export function FlowHistory({ reviewId }: { reviewId: string }) {
               </span>
             </div>
             <p className="text-muted-foreground">
-              {item.trigger === "automatic" ? "Automatic" : "Manual"} ·{" "}
-              {item.actor} · {new Date(item.at).toLocaleString()}
+              {item.trigger === "automatic"
+                ? "Automatic"
+                : item.trigger === "recovery"
+                  ? "Recovery"
+                  : "Manual"}{" "}
+              · {item.actor} · {new Date(item.at).toLocaleString()}
             </p>
             {item.execution && (
-              <p className="text-xs text-muted-foreground">
+              <p className="text-xs wrap-anywhere text-muted-foreground">
                 Execution {item.execution}
               </p>
             )}
@@ -408,10 +446,12 @@ export function FlowHistory({ reviewId }: { reviewId: string }) {
 }
 
 function SuperFlow({
+  onBlock,
   reviewId,
   onRefresh,
 }: {
   reviewId: string
+  onBlock: (blocked: boolean) => void
   onRefresh: () => void
 }) {
   const [state, setState] = useState<FlowStatus>()
@@ -420,14 +460,18 @@ function SuperFlow({
   const [reload, setReload] = useState(0)
   const [runError, setRunError] = useState("")
   const refreshReports = useEffectEvent(onRefresh)
+  const block = useEffectEvent(onBlock)
   useEffect(() => {
     let active = true
     let timer: ReturnType<typeof setTimeout>
     let waiting = false
+    let failures = 0
     async function poll() {
       try {
         const result = await superflow(reviewId)
         if (!active) return
+        failures = 0
+        block(busy || result.pending || !!result.recoverable)
         setState(result)
         setError("")
         if (result.pending || busy) {
@@ -435,10 +479,24 @@ function SuperFlow({
           timer = setTimeout(poll, 2500)
         } else if (waiting) refreshReports()
       } catch (e) {
-        if (active)
+        if (!active) return
+        block(true)
+        if (
+          e instanceof WorkspaceRequestError &&
+          [401, 403, 422].includes(e.status)
+        ) {
+          setError(e.message)
+          return
+        }
+        failures++
+        if (failures <= 2) {
+          setError("Connection interrupted. Rechecking workflow status…")
+          timer = setTimeout(poll, 1500 * failures)
+        } else {
           setError(
-            e instanceof Error ? e.message : "Unable to check SuperFlow."
+            "Workflow status is unavailable. Check again before starting another run."
           )
+        }
       }
     }
     void poll()
@@ -453,10 +511,11 @@ function SuperFlow({
       setReload((v) => v + 1)
       return
     }
+    onBlock(true)
     setRunError("")
     setBusy(true)
     try {
-      await superflow(reviewId, true)
+      await superflow(reviewId, state.recoverable ? "recover" : true)
     } catch (e) {
       setRunError(
         e instanceof Error
@@ -469,8 +528,15 @@ function SuperFlow({
     }
   }
   const pending = busy || state?.pending
+  const attention =
+    !!error ||
+    (!pending && state?.completed !== 3 && (state?.failed || !!runError))
   return (
-    <Alert>
+    <Alert
+      variant={attention ? "attention" : "default"}
+      role="region"
+      aria-label="Lyzr workflow"
+    >
       <Workflow />
       <AlertTitle className="flex flex-wrap items-center gap-2">
         Lyzr SuperFlow
@@ -483,7 +549,7 @@ function SuperFlow({
           <Badge variant="secondary">{state.completed} of 3 saved</Badge>
         )}
       </AlertTitle>
-      <AlertDescription className="gap-3">
+      <AlertDescription className="flex flex-col items-start gap-2">
         <p role="status">
           {error ||
             (!state
@@ -497,7 +563,9 @@ function SuperFlow({
                       ? "Validating citations and saving reports…"
                       : state?.phase === "running"
                         ? "Live workflow running. Reports appear together after validation."
-                        : "Checking evidence and starting the workflow…"
+                        : state.recoverable
+                          ? "Retrieving the previous execution…"
+                          : "Checking evidence and starting the workflow…"
                     : !state.configured
                       ? "Connect the three agents and the deployed workflow on the server."
                       : runError ||
@@ -528,11 +596,13 @@ function SuperFlow({
             <Button size="sm" onClick={run}>
               {error
                 ? "Check workflow status"
-                : state?.failed || runError
-                  ? "Retry SuperFlow"
-                  : state?.completed
-                    ? "Continue SuperFlow"
-                    : "Run SuperFlow"}
+                : state?.recoverable
+                  ? "Recover saved execution"
+                  : state?.failed || runError
+                    ? "Retry SuperFlow"
+                    : state?.completed
+                      ? "Continue SuperFlow"
+                      : "Run SuperFlow"}
             </Button>
           )}
       </AlertDescription>
@@ -541,20 +611,23 @@ function SuperFlow({
 }
 
 export function ReviewAgents(props: FollowUpProps) {
+  const supervised = props.role === "assistant" && !props.remote.decision
+  const [blocked, setBlocked] = useState(supervised)
   const [reports, setReports] = useState(0)
   const [progress, setProgress] = useState(0)
   const update = () => setProgress((v) => v + 1)
   const { reviewId } = props.remote
   return (
     <div className="flex flex-col gap-4">
-      {props.role === "assistant" && !props.remote.decision && (
+      {supervised && (
         <SuperFlow
+          onBlock={setBlocked}
           key={reviewId + progress}
           reviewId={reviewId}
           onRefresh={() => setReports((v) => v + 1)}
         />
       )}
-      <Tabs key={reviewId + reports} defaultValue="documents" className="gap-5">
+      <Tabs key={reviewId} defaultValue="documents" className="gap-5">
         <TabsList
           aria-label="Review agents"
           className="w-full justify-start overflow-x-auto"
@@ -564,10 +637,17 @@ export function ReviewAgents(props: FollowUpProps) {
           <TabsTrigger value="broker">3 · Broker</TabsTrigger>
         </TabsList>
         <TabsContent value="documents">
-          <DocumentRead reviewId={reviewId} onChange={update} />
+          <DocumentRead
+            key={reports}
+            blocked={supervised && blocked}
+            reviewId={reviewId}
+            onChange={update}
+          />
         </TabsContent>
         <TabsContent value="brief">
           <AgentStep
+            key={reports}
+            blocked={supervised && blocked}
             onChange={update}
             reviewId={reviewId}
             load={underwritingBrief}
@@ -580,6 +660,8 @@ export function ReviewAgents(props: FollowUpProps) {
         </TabsContent>
         <TabsContent value="broker">
           <AgentStep
+            key={reports}
+            blocked={supervised && blocked}
             onChange={update}
             reviewId={reviewId}
             load={brokerDraft}

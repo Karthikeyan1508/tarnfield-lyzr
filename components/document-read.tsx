@@ -117,9 +117,11 @@ function Evidence({ run }: { run: AgentRun }) {
 }
 
 export function DocumentRead({
+  blocked,
   reviewId,
   onChange,
 }: {
+  blocked: boolean
   reviewId: string
   onChange: () => void
 }) {
@@ -194,7 +196,7 @@ export function DocumentRead({
                 have been sent by this action.
               </AlertDescription>
             </Alert>
-          ) : state && !state.canRun ? (
+          ) : blocked && !error ? null : state && !state.canRun ? (
             <p>An assistant can start a read on an open submission.</p>
           ) : (
             (state || error) && (
@@ -217,7 +219,10 @@ export function DocumentRead({
                     The previous attempt failed. The saved review is unchanged.
                   </p>
                 )}
-                <Button disabled={busy} onClick={() => get(!refresh)}>
+                <Button
+                  disabled={busy}
+                  onClick={() => get(!refresh && !blocked)}
+                >
                   {busy ? (
                     <LoaderCircle
                       className="animate-spin"

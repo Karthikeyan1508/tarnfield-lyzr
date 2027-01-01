@@ -405,3 +405,163 @@ test("only newly queued assistant work runs automatically and reload never resub
     delete process.env.TARNFIELD_SUPERFLOW_AUTO
   }
 })
+
+async function reviewCopy(folder, label) {
+  const { persist } = await import("../lib/server/workspace.ts")
+  const files = await Promise.all(
+    ["application.pdf", "email.txt", "loss-runs.pdf", "schedule.xlsx"].map(
+      async (name) => {
+        const bytes = await demo(folder + "/" + name)
+        return new File(
+          name === "email.txt"
+            ? [bytes, "\nSynthetic recovery test " + label]
+            : [bytes],
+          name
+        )
+      }
+    )
+  )
+  return (await persist(files, "", staff)).remote.reviewId
+}
+
+test("a transient execution read retries once without repeating the submission", async () => {
+  const fake = service()
+  let posts = 0,
+    polls = 0
+  const result = await executeFlow(config, plan, async (url, opts) => {
+    if (opts.method === "POST") posts++
+    if (url.includes("/executions/") && ++polls === 1)
+      return new Response(null, { status: 503 })
+    return fake(url, opts)
+  })
+  assert.equal(result.executionId, "exec_test")
+  assert.equal(polls, 2)
+  assert.equal(posts, 1)
+})
+
+test("a lost start acknowledgement never triggers an automatic second POST", async () => {
+  const fake = service()
+  let starts = 0
+  await assert.rejects(
+    executeFlow(config, plan, async (url, opts) => {
+      if (opts.method === "POST") {
+        starts++
+        throw new Error("response lost")
+      }
+      return fake(url, opts)
+    }),
+    /unconfirmed/
+  )
+  assert.equal(starts, 1)
+})
+
+test("Birchway recovers an interrupted live result once without repeating the paid run", async () => {
+  const id = await reviewCopy("intake", "Birchway")
+  let starts = 0,
+    disconnected = true,
+    polls = 0
+  const fake = service({ onStart: () => starts++ })
+  const send = async (url, opts) => {
+    if (url.includes("/executions/")) {
+      polls++
+      if (disconnected) return new Response(null, { status: 503 })
+    }
+    return fake(url, opts)
+  }
+  await assert.rejects(
+    startFlow(id, staff, send, "recovery"),
+    /execution changed/
+  )
+  await assert.rejects(startFlow(id, staff, send), /connection/)
+  const status = await flowStatus(id, staff)
+  assert.equal(status.recoverable, true)
+  assert.equal(status.completed, 0)
+  assert.equal(polls, 2)
+  await assert.rejects(startFlow(id, staff, send), /execution changed/)
+  await assert.rejects(
+    startFlow(id, { ...staff, role: "underwriter" }, send, "recovery"),
+    /Only assistants/
+  )
+  disconnected = false
+  await Promise.all([
+    startFlow(id, staff, send, "recovery"),
+    startFlow(id, staff, send, "recovery"),
+  ])
+  assert.equal(starts, 1)
+  assert.equal(polls, 3)
+  assert.equal((await flowStatus(id, staff)).completed, 3)
+  const events = await flowHistory(id)
+  const saved = events.filter((x) => x.event.endsWith("_completed"))
+  assert.equal(saved.length, 3)
+  assert.ok(
+    saved.every((x) => x.trigger === "recovery" && x.execution === "exec_test")
+  )
+  assert.match(
+    (await loadBrokerState(id, staff)).last.report.draft.body,
+    /10,800,000/
+  )
+})
+
+test("Cedar can retrieve a stale reservation after a restart only from its original deployment", async () => {
+  const id = await reviewCopy("submissions/TF-1043", "Cedar")
+  const { readReview } = await import("../lib/server/agent-runs.ts")
+  const { versions } = await import("../lib/server/superflow-plan.ts")
+  const { packet, docs, review } = await readReview(id)
+  const old = prepareFlow(packet, docs, review)
+  const fake = service()
+  await fake("https://inference.studio.lyzr.ai/api/workflows/execute", {
+    headers: { "x-api-key": "fixture-key" },
+    body: JSON.stringify({
+      workflow_id: "wf_test",
+      environment: "live",
+      input: [old.input],
+    }),
+  })
+  const meta = {
+    actor: staff.name,
+    version: versions.document,
+    runId: old.ids.document,
+    flowRunId: old.ids.document,
+    trigger: "automatic",
+    stage: "document",
+  }
+  await db.query(
+    `insert into tarnfield.audit_events(review_id,actor_id,event,detail,occurred_at)
+    values ($1,$2,'document_agent_started',$3,now()-interval '7 minutes'),
+    ($1,$2,'superflow_progress',$4,now()-interval '6 minutes')`,
+    [
+      id,
+      staff.id,
+      JSON.stringify(meta),
+      JSON.stringify({
+        ...meta,
+        executionId: "exec_test",
+        versionId: "v1",
+        versionNumber: 1,
+        phase: "running",
+      }),
+    ]
+  )
+  assert.equal((await flowStatus(id, staff)).recoverable, true)
+  let posts = 0,
+    changed = true
+  const send = async (url, opts) => {
+    if (opts.method === "POST") posts++
+    if (changed && url.endsWith("/versions"))
+      return Response.json({ live_version_id: "v2" })
+    if (changed && url.endsWith("/v2"))
+      return Response.json({
+        version_id: "v2",
+        number: 2,
+        flow_data: config.graph,
+      })
+    return fake(url, opts)
+  }
+  await assert.rejects(startFlow(id, staff, send, "recovery"), /Deploy/)
+  assert.equal((await flowStatus(id, staff)).completed, 0)
+  changed = false
+  await startFlow(id, staff, send, "recovery")
+  assert.equal(posts, 0)
+  assert.equal((await flowStatus(id, staff)).completed, 3)
+  assert.equal((await loadBrokerState(id, staff)).last.report.draft, null)
+})

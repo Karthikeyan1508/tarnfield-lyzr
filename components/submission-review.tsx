@@ -534,7 +534,7 @@ export function SubmissionReview({
       <div className="min-h-0 flex-1 scroll-pt-12 overflow-y-auto overscroll-contain">
         <div className="grid min-w-0 items-center gap-4 px-5 pt-3 pb-6 sm:gap-6 sm:px-9 sm:pt-4 sm:pb-7 md:grid-cols-[minmax(0,1fr)_minmax(14rem,34%)]">
           <div className="flex min-w-0 flex-col gap-2">
-            <SheetTitle>{file.name}</SheetTitle>
+            <SheetTitle className="text-balance">{file.name}</SheetTitle>
             <SheetDescription>
               {file.industry || "Operations unknown"}
             </SheetDescription>

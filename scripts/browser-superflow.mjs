@@ -1,0 +1,243 @@
+// Run against a local production build and the labelled synthetic Neon cases.
+// No persisted browser profile, storage state, trace or arbitrary target URL.
+import assert from "node:assert/strict"
+import { createServer } from "node:http"
+import { once } from "node:events"
+import { join } from "node:path"
+import { chromium } from "playwright-core"
+import next from "next"
+import nextEnv from "@next/env"
+
+const operations = new Set([
+  "login",
+  "session",
+  "logout",
+  "superflow-status",
+  "superflow-history",
+  "document-status",
+  "brief-status",
+  "broker-status",
+])
+let step = "start"
+const problems = []
+const fixtures = new Map()
+const channel = process.env.BROWSER_CHANNEL || "chrome"
+assert(["chrome", "msedge"].includes(channel))
+const browser = await chromium.launch({ channel, headless: true })
+process.env.TARNFIELD_SUPERFLOW_AUTO = "0"
+nextEnv.loadEnvConfig(process.cwd(), false, { info() {}, error() {} })
+const app = next({ dev: false, hostname: "127.0.0.1" })
+const handle = app.getRequestHandler()
+const server = createServer((req, res) => {
+  const url = new URL(req.url, "http://127.0.0.1")
+  if (
+    req.method !== "GET" &&
+    !(
+      req.method === "POST" &&
+      url.pathname === "/api/workspace" &&
+      operations.has(url.searchParams.get("op"))
+    )
+  ) {
+    problems.push("unexpected write")
+    res.writeHead(403).end()
+    return
+  }
+  return handle(req, res)
+})
+try {
+  assert(process.env.TARNFIELD_STAFF_KEY)
+  await app.prepare()
+  assert.equal(process.env.TARNFIELD_SUPERFLOW_AUTO, "0")
+  server.listen(0, "127.0.0.1")
+  await once(server, "listening")
+  const origin = "http://127.0.0.1:" + server.address().port
+  const page = await browser.newPage({
+    reducedMotion: "reduce",
+    serviceWorkers: "block",
+  })
+  page.setDefaultTimeout(22000)
+  page.on("pageerror", () => problems.push("browser error"))
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin !== origin) return route.abort()
+    const stub = fixtures.get(url.searchParams.get("op"))
+    return stub ? stub(route) : route.continue()
+  })
+  const tab = (name) => page.getByRole("tab", { name, exact: true })
+  const text = (name) => page.getByText(name, { exact: true })
+  const shot = async (name) => {
+    await page.evaluate(() => document.fonts.ready)
+    if (process.env.TARNFIELD_SHOTS)
+      await page.screenshot({
+        path: join(process.env.TARNFIELD_SHOTS, name + ".png"),
+        animations: "disabled",
+      })
+    const overflow = await page
+      .getByRole("dialog")
+      .evaluate((el) =>
+        [el, ...el.querySelectorAll('[role="tabpanel"],[role="tablist"]')]
+          .filter((x) => x.clientWidth && x.scrollWidth > x.clientWidth + 1)
+          .map((x) => [x.getAttribute("role"), x.scrollWidth - x.clientWidth])
+      )
+    if (overflow.length)
+      problems.push(name + " overflow " + JSON.stringify(overflow))
+  }
+  step = "assistant login"
+  await page.goto(origin)
+  await page
+    .getByLabel("Staff access key")
+    .fill(process.env.TARNFIELD_STAFF_KEY)
+  await page.getByRole("button", { name: "Open shared inbox" }).click()
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: width > 600 ? 960 : 812 })
+    for (const [name, facts, finding] of [
+      ["Birchway Office Supply", 13, "SENIOR REVIEW"],
+      ["Cedar Books LLC", 12, "STANDARD REVIEW"],
+    ]) {
+      const id = name.split(" ")[0] + "-" + width
+      step = id + " open"
+      await text(name + " [SuperFlow test]").click()
+      await text("Revision 2").first().waitFor()
+      await tab("Agent").click()
+      step = id + " read"
+      await text("3 of 3 saved").waitFor()
+      await text("Document classification").waitFor()
+      await page
+        .getByText(new RegExp("of " + facts + " readings match"))
+        .waitFor()
+      await shot(id + "-documents")
+      step = id + " brief"
+      await tab("2 · Brief").click()
+      await text(finding).waitFor()
+      await shot(id + "-brief")
+      step = id + " broker"
+      await tab("3 · Broker").click()
+      await text("No broker draft").waitFor()
+      await shot(id + "-broker")
+      step = id + " history"
+      await tab("History").click()
+      await text("SuperFlow history").waitFor()
+      assert.equal(await text("Completed").count(), 2)
+      assert.equal(await page.getByText(/^Execution /).count(), 2)
+      await shot(id + "-history")
+      await page.keyboard.press("Escape")
+      await page.getByRole("dialog").waitFor({ state: "hidden" })
+      console.log("PASS", id, "documents, brief, broker and history")
+    }
+  }
+  // Inject failures only in Chrome. The server refuses all workflow writes.
+  for (const name of ["Birchway Office Supply", "Cedar Books LLC"]) {
+    step = name + " interruption"
+    const pending = {
+      pending: true,
+      configured: true,
+      completed: 0,
+      version: "1",
+      phase: "running",
+    }
+    let polls = 0,
+      recoveries = 0,
+      offline = true
+    fixtures.set("superflow-status", (route) => {
+      polls++
+      if (polls === 1)
+        return route.fulfill({
+          status: 503,
+          json: { error: "Temporary connection loss" },
+        })
+      if (recoveries) return route.continue()
+      return route.fulfill({
+        json: offline
+          ? pending
+          : {
+              ...pending,
+              phase: null,
+              pending: false,
+              failed: true,
+              recoverable: true,
+              message: "Retrieve the previous execution.",
+            },
+      })
+    })
+    fixtures.set("superflow-recover", (route) => {
+      recoveries++
+      return route.fulfill({
+        json: { ...pending, completed: 3, pending: false },
+      })
+    })
+    fixtures.set("document-status", (route) =>
+      recoveries
+        ? route.continue()
+        : route.fulfill({
+            json: { canRun: true, configured: true, last: null },
+          })
+    )
+    await text(name + " [SuperFlow test]").click()
+    await tab("Agent").click()
+    await page.getByText(/Connection interrupted/).waitFor()
+    await page.getByText(/Live workflow running/).waitFor()
+    assert.equal(
+      await page.getByRole("button", { name: "Run document read" }).count(),
+      0
+    )
+    await tab("2 · Brief").click()
+    await text("Underwriting brief").waitFor()
+    offline = false
+    const recover = page.getByRole("button", {
+      name: "Recover saved execution",
+    })
+    await recover.waitFor()
+    await shot(name.split(" ")[0] + "-recover")
+    await recover.click()
+    await text("3 of 3 saved").waitFor()
+    assert.equal(recoveries, 1)
+    assert.equal(await tab("2 · Brief").getAttribute("aria-selected"), "true")
+    step = name + " history recovery"
+    fixtures.set("superflow-history", (route) =>
+      route.fulfill({ status: 503, json: { error: "History unavailable" } })
+    )
+    await tab("History").click()
+    const reload = page.getByRole("button", { name: "Reload history" })
+    await reload.waitFor()
+    fixtures.delete("superflow-history")
+    await reload.click()
+    await text("SuperFlow history").waitFor()
+    await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "hidden" })
+    fixtures.clear()
+    console.log(
+      "PASS",
+      name,
+      "simulated interruption, recovery, tab focus and history reload"
+    )
+  }
+  step = "review changed while open"
+  let rejected = 0
+  fixtures.set("superflow-status", (route) => {
+    rejected++
+    return route.fulfill({
+      status: 422,
+      json: { error: "Refresh the inbox to check the current open review." },
+    })
+  })
+  await text("Cedar Books LLC [SuperFlow test]").click()
+  await tab("Agent").click()
+  await text("Refresh the inbox to check the current open review.").waitFor()
+  await text("Document classification").waitFor()
+  assert.equal(rejected, 1)
+  assert.equal(
+    await page.getByRole("button", { name: "Retry SuperFlow" }).count(),
+    0
+  )
+  console.log("PASS changed review blocked with a refresh instruction")
+  step = "layout and page errors"
+  if (problems.length) console.log(problems)
+  assert.equal(problems.length, 0)
+} catch (e) {
+  console.error("FAIL", step, e.name)
+  process.exitCode = 1
+} finally {
+  await browser.close()
+  server.close()
+  await app.close()
+}

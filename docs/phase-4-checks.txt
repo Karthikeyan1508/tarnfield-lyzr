@@ -1,3 +1,28 @@
+Tarnfield | Phase 4.2 browser checks and interrupted execution recovery
+
+2027-01-01 UTC | Local production build, Chrome and shared Neon inbox
+PASS Signed in through the staff form in an isolated browser profile. The
+     test server disabled its automatic queue and blocked workflow writes.
+     Opened both [SuperFlow test] cases at 1440, 375 and 320 pixels.
+     Checked Documents, Brief, Broker and both History entries. No horizontal
+     overflow in the tested panels or tabs. No page errors.
+PASS IN-5 Birchway revision 2 showed 13 cited readings, senior review and
+     no new draft. IN-6 Cedar revision 2 showed 12, standard review and
+     no new draft. The corrected evidence stayed in place.
+PASS Simulated a transient status outage and retrieval of a known execution
+     on both cases in Chrome. The Brief tab remained selected. Reloaded
+     History after an injected read failure. A changed review required refresh.
+PASS Read all four existing Lyzr v1 executions with 16 GET requests. Rebuilt
+     inputs from stored evidence and validated all 12 reports. Compared them
+     in memory with Neon after mapping local run IDs to their saved values.
+     No new model submissions, approvals or decisions.
+PASS In isolated PostgreSQL tests, concurrent Birchway recovery requests
+     resulted in one retrieval and one batch of reports. Cedar recovered
+     after an expired reservation. A mismatched deployment blocked recovery.
+     Lost start acknowledgements never replayed the submission automatically.
+PASS 154 tests, TypeScript, ESLint and production build. The browser checks
+     used local Chrome. No hosted web deployment or live outage was induced.
+
 Tarnfield | Phase 4.1 live SuperFlow automation
 
 2027-01-01 UTC | Shared Neon inbox, labelled [SuperFlow test] copies

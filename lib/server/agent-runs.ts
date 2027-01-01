@@ -26,6 +26,8 @@ type Definition<T> = {
 export const errors: Record<string, string> = {
   graph_changed:
     "Deploy the reviewed SuperFlow version in Studio before running this case.",
+  unconfirmed:
+    "Lyzr did not confirm a start. Check Studio before retrying to avoid a second charge.",
   flow_failed:
     "SuperFlow stopped before all checks passed. No new reports were saved. Review the source files or use the individual steps.",
   not_configured: "Connect this Lyzr agent on the server first.",
@@ -98,10 +100,12 @@ export function runState<T>(
 // Serialize the reservation for a given review. The external API is called after the lock is released.
 export const reservationSQL = (
   kind: Kind,
-  automatic = false
+  automatic = false,
+  compareAttempt = false
 ) => `insert into tarnfield.audit_events(review_id,actor_id,event,detail)
  select r.id,$2,'${kind}_agent_started',$3::jsonb from tarnfield.reviews r
  where r.id=$1 and ${openReviewSQL}
+ ${compareAttempt ? "and $5::bigint is not distinct from (select max(id) from tarnfield.audit_events where review_id=r.id)" : ""}
  and exists(select from tarnfield.staff where id=$2 and active and role='assistant')
  ${automatic ? "and not exists(select from tarnfield.audit_events where review_id=r.id and (event like '%_agent_started' or event='superflow_rejected'))" : ""}
  and not exists(

@@ -30,16 +30,32 @@ export type WorkspaceState = {
   records?: Imported[]
 }
 
+export class WorkspaceRequestError extends Error {
+  readonly status: number
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function request(op: string, body?: BodyInit) {
   const res = await fetch("/api/workspace?op=" + op, {
     method: "POST",
     headers: { "X-Tarnfield": "workspace" },
     body,
+    signal:
+      op === "superflow-status" || op === "superflow-history"
+        ? AbortSignal.timeout(20000)
+        : undefined,
     cache: "no-store",
   })
   if (!res.ok) {
     const failure = await res.json().catch(() => ({}))
-    throw new Error(failure.error || "Cannot reach the shared inbox.")
+    throw new WorkspaceRequestError(
+      failure.error || "Cannot reach the shared inbox.",
+      res.status
+    )
   }
   return res
 }
@@ -119,6 +135,7 @@ export async function superflowHistory(reviewId: string): Promise<FlowEvent[]> {
 }
 export type FlowStatus = {
   phase?: Phase
+  recoverable?: boolean
   queued?: boolean
   stage?: Stage | null
   version?: string | null
@@ -130,10 +147,17 @@ export type FlowStatus = {
 }
 export async function superflow(
   reviewId: string,
-  run = false
+  run: boolean | "recover" = false
 ): Promise<FlowStatus> {
   return (
-    await request(run ? "superflow-run" : "superflow-status", reviewId)
+    await request(
+      run === "recover"
+        ? "superflow-recover"
+        : run
+          ? "superflow-run"
+          : "superflow-status",
+      reviewId
+    )
   ).json()
 }
 export async function brokerDraft(

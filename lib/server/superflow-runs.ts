@@ -17,7 +17,7 @@ import {
   reservationSQL,
 } from "./agent-runs.ts"
 import { AgentError } from "./lyzr.ts"
-import { flowConfig, executeFlow } from "./superflow.ts"
+import { flowConfig, executeFlow, type ExecutionRef } from "./superflow.ts"
 import { stages, type Stage } from "./superflow-graph.ts"
 import { prepareFlow, versions } from "./superflow-plan.ts"
 
@@ -31,12 +31,15 @@ async function snapshot(reviewId: string, staff: Staff) {
     [
       ...stages.map((kind) => runQuery(db, reviewId, kind, versions[kind])),
       db.query(
-        `select a.event,a.detail->>'phase' as phase,a.detail->>'code' as code,
+        `select a.event,a.detail->>'queueFlow' as queued,
+ (select max(id) from tarnfield.audit_events where review_id=$1) as last_event_id,
+ a.detail->>'executionId' as execution,a.detail->>'versionId' as deployment,
+ a.detail->>'phase' as phase,a.detail->>'code' as code,
  a.detail->>'stage' as stage,a.detail->>'versionNumber' as version,
  a.occurred_at>now()-interval '5 minutes' as recent
  from tarnfield.audit_events a where a.review_id=$1 and
  (a.event in ('superflow_progress','superflow_rejected') or a.event like '%_agent_%'
- or (a.event in ('intake_reviewed','evidence_corrected') and a.detail->>'queueFlow'='true'))
+ or a.event in ('intake_reviewed','evidence_corrected'))
  order by a.id desc limit 1`,
         [reviewId]
       ),
@@ -67,9 +70,30 @@ async function snapshot(reviewId: string, staff: Staff) {
     pending: [doc, brief, broker].some((r) => r.pending),
     failed: [doc, brief, broker].some((r) => r.failed),
   }
+  const recovery: ExecutionRef | undefined =
+    !status.pending &&
+    latest?.execution &&
+    latest.deployment &&
+    latest.stage === stages[status.completed] &&
+    (latest.event === "superflow_progress" ||
+      latest.event.endsWith("_started") ||
+      (latest.event.endsWith("_failed") &&
+        [
+          "unavailable",
+          "rate_limited",
+          "credentials",
+          "graph_changed",
+        ].includes(latest.code)))
+      ? {
+          executionId: latest.execution,
+          versionId: latest.deployment,
+          versionNumber: Number(latest.version),
+        }
+      : undefined
   return {
     config,
     status,
+    recovery,
     latest,
     prior: { document: doc.last ?? undefined, brief: brief.last ?? undefined },
   }
@@ -103,7 +127,7 @@ export async function processQueue(
   await Promise.all(
     todo.map(async ({ id }) => {
       try {
-        await startFlow(id, staff, send, true)
+        await startFlow(id, staff, send, "automatic")
       } catch {
         // Failures after reservation are already logged by startFlow. Never
         // resubmit an uncertain provider request on a page reload.
@@ -145,10 +169,11 @@ export async function flowHistory(reviewId: string) {
 }
 
 export async function flowStatus(reviewId: string, staff: Staff) {
-  const { status, latest } = await snapshot(reviewId, staff)
+  const { status, latest, recovery } = await snapshot(reviewId, staff)
   const queued =
     automationEnabled() &&
     !!latest?.recent &&
+    latest.queued === "true" &&
     ["intake_reviewed", "evidence_corrected"].includes(latest.event)
   const interrupted =
     !status.pending &&
@@ -159,20 +184,26 @@ export async function flowStatus(reviewId: string, staff: Staff) {
       latest.event.endsWith("_started") ||
       latest.event === "superflow_rejected" ||
       (automationEnabled() &&
+        latest.queued === "true" &&
         ["intake_reviewed", "evidence_corrected"].includes(latest.event)))
   return {
     ...status,
     queued,
+    recoverable: !!recovery,
     pending: status.pending || queued,
     failed: status.failed || !!interrupted,
     version: latest?.version ?? null,
     phase: status.pending ? (latest?.phase ?? null) : null,
     stage: status.pending ? (latest?.stage ?? null) : null,
-    message: latest?.code
-      ? (errors[latest.code] ?? errors.unavailable)
-      : interrupted
-        ? "The run was interrupted. Check the execution history before retrying."
-        : null,
+    message: recovery
+      ? latest.code === "graph_changed"
+        ? "Restore the original live deployment before recovering this execution."
+        : "A previous execution may have finished. Retrieve its result without starting another run."
+      : latest?.code
+        ? (errors[latest.code] ?? errors.unavailable)
+        : interrupted
+          ? "The run was interrupted. Check the execution history before retrying."
+          : null,
   }
 }
 
@@ -192,15 +223,23 @@ export async function startFlow(
   reviewId: string,
   staff: Staff,
   send: typeof fetch = fetch,
-  automatic = false
+  trigger: "manual" | "automatic" | "recovery" = "manual"
 ) {
-  const { config, status, prior } = await snapshot(reviewId, staff)
+  const automatic = trigger === "automatic"
+  const { config, status, prior, recovery, latest } = await snapshot(
+    reviewId,
+    staff
+  )
   if (
     status.completed === 3 ||
     status.pending ||
     (automatic && (status.failed || status.completed > 0))
   )
     return status
+  if ((trigger === "recovery") !== !!recovery)
+    throw new IntakeFailure(
+      "The execution changed. Check the workflow status before continuing."
+    )
   if (!config)
     throw new IntakeFailure(
       "Connect the three GPT-6 Sol agents and SuperFlow first."
@@ -223,7 +262,7 @@ export async function startFlow(
     agentId: config.agents[kind].id,
     model: config.agents[kind].model,
     flowRunId: plan.ids[first],
-    trigger: automatic ? "automatic" : "manual",
+    trigger,
     stage: kind,
     inputDigest: createHash("sha256").update(plan.messages[kind]).digest("hex"),
   })
@@ -232,11 +271,14 @@ export async function startFlow(
     db.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", [
       reviewId,
     ]),
-    db.query(reservationSQL(first, automatic), [
+    // Compare the latest audit ID under the lock. A competing attempt may
+    // already have failed while the originals were being downloaded.
+    db.query(reservationSQL(first, automatic, true), [
       reviewId,
       staff.id,
-      JSON.stringify(meta(first)),
+      JSON.stringify({ ...meta(first), ...recovery }),
       versions[first],
+      latest?.last_event_id ?? null,
     ]),
   ])
   if (!reserved.length) return flowStatus(reviewId, staff)
@@ -261,21 +303,33 @@ export async function startFlow(
         "This review changed during the run. Refresh the inbox."
       )
   }
+  let execution = recovery
   let result
   try {
-    result = await executeFlow(config, plan, send, async (progress) => {
-      await finish([
-        {
-          event: "superflow_progress",
-          detail: { ...meta(first), ...progress },
-        },
-      ])
-    })
+    result = await executeFlow(
+      config,
+      plan,
+      send,
+      async (progress) => {
+        const { executionId, versionId, versionNumber } = progress
+        execution = { executionId, versionId, versionNumber }
+        await finish([
+          {
+            event: "superflow_progress",
+            detail: { ...meta(first), ...progress },
+          },
+        ])
+      },
+      recovery
+    )
   } catch (e) {
     if (e instanceof IntakeFailure) throw e
     const code = e instanceof AgentError ? e.code : "unavailable"
     await finish([
-      { event: first + "_agent_failed", detail: { ...meta(first), code } },
+      {
+        event: first + "_agent_failed",
+        detail: { ...meta(first), ...execution, code },
+      },
     ])
     throw new IntakeFailure(errors[code] ?? errors.unavailable)
   }

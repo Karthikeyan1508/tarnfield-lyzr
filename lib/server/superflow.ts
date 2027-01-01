@@ -8,10 +8,12 @@ import { brokerConfig } from "./broker-agent.ts"
 import { graph, stages, nodeNames, type Stage } from "./superflow-graph.ts"
 import type { prepareFlow } from "./superflow-plan.ts"
 
-export type FlowProgress = {
+export type ExecutionRef = {
   executionId: string
   versionId: string
   versionNumber: number
+}
+export type FlowProgress = ExecutionRef & {
   phase: "running" | "validating"
 }
 
@@ -69,7 +71,8 @@ export async function executeFlow(
   config: NonNullable<ReturnType<typeof flowConfig>>,
   plan: ReturnType<typeof prepareFlow>,
   send: typeof fetch = fetch,
-  progress?: (event: FlowProgress) => Promise<void>
+  progress?: (event: FlowProgress) => Promise<void>,
+  resume?: ExecutionRef
 ) {
   const timeout = AbortSignal.timeout(150000)
   async function request(path: string, body?: object) {
@@ -125,13 +128,34 @@ export async function executeFlow(
     !isDeepStrictEqual(executable(version.flow_data), executable(config.graph))
   )
     throw new AgentError("graph_changed")
-  const { execution_id: id } = execution.parse(
-    await request("workflows/execute", {
-      workflow_id: config.id,
-      input: [plan.input],
-      environment: "live",
-    })
-  )
+  // A recovery may only read the original execution. Never fall back to
+  // starting a new paid run, even if the saved deployment has changed.
+  let id: string
+  if (resume) {
+    if (
+      resume.versionId !== versionId ||
+      resume.versionNumber !== version.number
+    )
+      throw new AgentError("graph_changed")
+    id = execution.shape.execution_id.parse(resume.executionId)
+  } else {
+    try {
+      id = execution.parse(
+        await request("workflows/execute", {
+          workflow_id: config.id,
+          input: [plan.input],
+          environment: "live",
+        })
+      ).execution_id
+    } catch (e) {
+      if (
+        e instanceof AgentError &&
+        ["credentials", "rate_limited"].includes(e.code)
+      )
+        throw e
+      throw new AgentError("unconfirmed")
+    }
+  }
   const update = (phase: FlowProgress["phase"]) =>
     progress?.({
       executionId: id,
@@ -141,7 +165,18 @@ export async function executeFlow(
     })
   await update("running")
   for (;;) {
-    const run = result.parse(await request("executions/" + id))
+    const response = await request("executions/" + id).catch(async (e) => {
+      // Only retry a transient GET. The submission POST is never replayed.
+      if (
+        !(e instanceof AgentError) ||
+        e.code !== "unavailable" ||
+        timeout.aborted
+      )
+        throw e
+      await delay(750, undefined, { signal: timeout })
+      return request("executions/" + id)
+    })
+    const run = result.parse(response)
     if (run.execution_id !== id) throw new AgentError("invalid_output")
     if (["running", "pending", "queued"].includes(run.status)) {
       await delay(2000, undefined, { signal: timeout })

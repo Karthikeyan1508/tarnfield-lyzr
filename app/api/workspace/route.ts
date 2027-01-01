@@ -106,14 +106,23 @@ export async function POST(req: NextRequest) {
     }
     if (op === "superflow-history")
       return json(await flowHistory(await req.text()))
-    if (op === "superflow-status" || op === "superflow-run") {
+    if (
+      op === "superflow-status" ||
+      op === "superflow-run" ||
+      op === "superflow-recover"
+    ) {
       if (staff.role !== "assistant")
         return json({ error: "Only assistants can use SuperFlow." }, 403)
       const id = await req.text()
       return json(
-        op === "superflow-run"
-          ? await startFlow(id, staff)
-          : await flowStatus(id, staff)
+        op === "superflow-status"
+          ? await flowStatus(id, staff)
+          : await startFlow(
+              id,
+              staff,
+              fetch,
+              op === "superflow-recover" ? "recovery" : "manual"
+            )
       )
     }
     if (op === "document-status")

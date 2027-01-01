@@ -123,7 +123,7 @@ The private Studio workflow **Tarnfield · Synthetic submission review v1** runs
 3. Open **Agent** to see queue status, the live run, validation and the number of saved reports. Lyzr can return only a running status until completion. Review **Documents**, **Brief** and **Broker** after the reports are saved together. **History** lists attempts by revision, trigger, staff member, time, version and execution ID where available.
 4. **Run SuperFlow** and **Continue SuperFlow** start at the first missing report. Individual controls remain available. Completed reviews reuse their saved reports. Saving new evidence keeps earlier history separate.
 5. If the server stops before a run starts, reopening the inbox as the same assistant can recover up to three queued reviews per session request. Keep the server running during processing. The route requests a 240-second execution window. There is no independent background worker.
-6. Check **History** and the hosted execution before using **Retry SuperFlow**. An abandoned reservation expires after five minutes. A timeout can leave a live execution running. Started attempts require an explicit retry to avoid duplicate charges.
+6. If processing is interrupted, follow the recovery steps below before retrying.
 
 ### Hosted workflow
 
@@ -137,6 +137,19 @@ The private Studio workflow **Tarnfield · Synthetic submission review v1** runs
 Keep `LYZR_SUPERFLOW_ID` in the ignored server environment alongside the existing Lyzr key, agent IDs and model settings. To recreate the graph in another authorized workspace, generate it using `graph({ document, brief, broker })` with that workspace's three managed agent IDs, [validate the graph](https://docs.lyzr.ai/enterprise/api/superflow/workflows/validate), then [create a private workflow](https://docs.lyzr.ai/enterprise/api/superflow/workflows/create) with `flow_name` and `flow_data`. Publish the reviewed version and [deploy it as live](https://docs.lyzr.ai/enterprise/api/superflow/versions/deploy). Store the workflow ID on the server. Never embed API keys in the graph.
 
 Run `node --test tests/superflow.test.mjs` for offline checks. For a live check without saving records in Neon, use `npm run lyzr:superflow` for Birchway or `npm run lyzr:superflow -- --cedar` for Cedar. Each starts a fresh hosted run with the synthetic source files.
+
+## Phase 4.2 · Monitoring and recovery
+
+- The Agent panel rechecks a temporary connection failure twice. **Check workflow status** only refreshes the status. Changing tabs or closing the sheet does not resubmit evidence. When reports arrive, the selected agent tab stays open. **History** refreshes during an active execution and offers **Reload history** if a read fails.
+- If Lyzr acknowledged the start, an assistant can choose **Recover saved execution** after a recoverable failure or an expired five-minute reservation. This retrieves the existing execution by ID. The server checks the original deployment, current evidence, exact input and all outputs before saving the linked reports. A deployment mismatch blocks recovery. The attempt appears in History as **Recovery**.
+- If the original request never returned an execution ID, check Studio first. **Retry SuperFlow** can start a new paid execution. A timeout alone does not establish that the previous run stopped. A confirmed failure or invalid output requires checking the evidence before starting another run.
+- A new decision, revision or competing attempt prevents a late recovery from replacing the current results. The usual staff permissions, broker approval and human decision controls still apply.
+
+### Repeatable browser checks
+
+Run `npm run build` and then `npm run test:browser` with Chrome installed, or set `BROWSER_CHANNEL=msedge` to use Edge. The test needs the local assistant key, the shared Neon configuration and the two revision 2 cases labelled **[SuperFlow test]** in the open inbox. Keep the cases synthetic.
+
+The test starts its own loopback server with automatic processing disabled for that process. It permits sign-in and reads, blocks mutations and uses an isolated browser profile. It checks Documents, Brief, Broker and History at 1440, 375 and 320 pixels. It simulates interruptions and recovery in the browser. The SQL and validation paths run separately in `npm test`. Screenshots are optional. Set `TARNFIELD_SHOTS` to a private directory outside Git to retain them.
 
 ## Phase 3 · Neon shared inbox
 
