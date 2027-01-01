@@ -1,3 +1,4 @@
+import type { Directory, SessionInfo } from "./access"
 import type { Owner } from "./ownership"
 import type { Operations, CaseFilter } from "./operations"
 import type { Decision, Reviewer } from "./decisions"
@@ -10,6 +11,7 @@ export type StaffSession = {
   id: string
   name: string
   role: string
+  administrator?: boolean
   reviewers: Reviewer[]
   owners?: Owner[]
 }
@@ -55,10 +57,16 @@ export class WorkspaceRequestError extends Error {
   }
 }
 
+let currentAccount: string | undefined
 async function request(op: string, body?: BodyInit) {
   const res = await fetch("/api/workspace?op=" + op, {
     method: "POST",
-    headers: { "X-Tarnfield": "workspace" },
+    headers: {
+      "X-Tarnfield": "workspace",
+      ...(currentAccount && op !== "login" && op !== "session"
+        ? { "X-Tarnfield-Staff": currentAccount }
+        : {}),
+    },
     body,
     signal:
       op === "superflow-status" ||
@@ -72,6 +80,13 @@ async function request(op: string, body?: BodyInit) {
   })
   if (!res.ok) {
     const failure = await res.json().catch(() => ({}))
+    if (
+      res.status === 401 &&
+      currentAccount &&
+      op !== "login" &&
+      op !== "session"
+    )
+      window.dispatchEvent(new Event("tarnfield-session-ended"))
     throw new WorkspaceRequestError(
       failure.error || "Cannot reach the shared inbox.",
       res.status
@@ -82,10 +97,13 @@ async function request(op: string, body?: BodyInit) {
 
 export async function openWorkspace(key?: string): Promise<WorkspaceState> {
   const res = await request(key ? "login" : "session", key)
-  return res.json()
+  const result: WorkspaceState = await res.json()
+  currentAccount = result.staff?.id
+  return result
 }
 export async function signOut() {
   await request("logout")
+  currentAccount = undefined
 }
 export async function saveSubmission(
   files: File[],
@@ -284,4 +302,16 @@ export async function downloadCSV(
       : "tarnfield-" + filter + ".csv"
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
+export async function sessionDetails(
+  closeOthers = false
+): Promise<SessionInfo> {
+  return (await request(closeOthers ? "end-others" : "account")).json()
+}
+export async function getDirectory(): Promise<Directory> {
+  return (await request("staff-list")).json()
+}
+export async function changeStaff(input: unknown): Promise<{ key?: string }> {
+  return (await request("staff-change", JSON.stringify(input))).json()
 }

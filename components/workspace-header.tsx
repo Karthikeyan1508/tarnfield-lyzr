@@ -1,8 +1,12 @@
 "use client"
 
+import { useState } from "react"
+import { AccessDialog } from "@/components/access-dialog"
 import { Brand } from "@/components/brand"
 import {
   BookOpen,
+  ShieldCheck,
+  Users,
   PanelsTopLeft,
   Sun,
   Moon,
@@ -90,12 +94,21 @@ export function WorkspaceHeader({
   onSwitchWorkspace?: () => void
   onExit?: () => void
 }) {
+  const [panel, setPanel] = useState<"account" | "staff">()
   const identity = staff ?? viewStaff(view)
-  const roleTitle = isUnderwriter(identity.role)
-    ? roleTitles[identity.role]
-    : identity.role === "assistant"
-      ? "Assistant"
-      : "Compliance"
+  const displayView =
+    view === "assistant" && staff?.role === "compliance"
+      ? staff.administrator
+        ? "Administrator"
+        : "Compliance"
+      : views[view]
+  const roleTitle = staff?.administrator
+    ? "Administrator · Read-only inbox"
+    : isUnderwriter(identity.role)
+      ? roleTitles[identity.role]
+      : identity.role === "assistant"
+        ? "Assistant"
+        : "Compliance"
   const { resolvedTheme, setTheme } = useTheme()
   return (
     <header className="border-b bg-card lg:ml-56">
@@ -137,7 +150,7 @@ export function WorkspaceHeader({
               render={
                 <Button
                   variant="ghost"
-                  aria-label={"Switch view · " + views[view]}
+                  aria-label={"Switch view · " + displayView}
                 />
               }
             >
@@ -150,7 +163,7 @@ export function WorkspaceHeader({
                     .slice(0, 2)}
                 </AvatarFallback>
               </Avatar>
-              <span className="hidden sm:inline">{views[view]}</span>
+              <span className="hidden sm:inline">{displayView}</span>
               <ChevronDown data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -189,6 +202,23 @@ export function WorkspaceHeader({
                   ))}
                 </DropdownMenuRadioGroup>
               </DropdownMenuGroup>
+              {staff && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuGroup>
+                    <DropdownMenuItem onClick={() => setPanel("account")}>
+                      <ShieldCheck />
+                      Account and sessions
+                    </DropdownMenuItem>
+                    {staff.administrator && (
+                      <DropdownMenuItem onClick={() => setPanel("staff")}>
+                        <Users />
+                        Staff administration
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuGroup>
+                </>
+              )}
               {onExit && (
                 <>
                   <DropdownMenuSeparator />
@@ -210,6 +240,14 @@ export function WorkspaceHeader({
               )}
             </DropdownMenuContent>
           </DropdownMenu>
+          {staff && panel && (
+            <AccessDialog
+              key={staff.id}
+              admin={panel === "staff"}
+              staff={staff}
+              close={() => setPanel(undefined)}
+            />
+          )}
         </div>
       </div>
     </header>

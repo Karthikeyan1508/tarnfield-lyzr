@@ -17,7 +17,6 @@ for (const name of [
   "AWS_REGION",
 ])
   process.env[name] = "fixture.invalid"
-delete process.env.TARNFIELD_SERVER_SESSIONS
 const alias = registerHooks({
   resolve(name, ctx, next) {
     if (name === "next/server") return next("next/server.js", ctx)
@@ -36,6 +35,15 @@ const { correctEvidence, approveDraft } =
   await import("../lib/server/follow-up.ts")
 const { recordDecision } = await import("../lib/server/decision.ts")
 const [birch, cedar] = await seed()
+for (const file of ["002_sessions", "003_staff_admin"]) {
+  const sql = await readFile(
+    new URL("../db/" + file + ".sql", import.meta.url),
+    "utf8"
+  )
+  await db.exec(sql)
+  await db.exec(sql)
+}
+const { startSession } = await import("../lib/server/sessions.ts")
 after(() => db.close())
 const people = {}
 for (const role of [
@@ -56,6 +64,12 @@ for (const role of [
 }
 async function post(role, payload, op = "decision") {
   const body = JSON.stringify(payload)
+  const token = role
+    ? await startSession(people[role], people[role].key, "").catch((e) => {
+        if (!e.message.includes("Staff access changed")) throw e
+        return ""
+      })
+    : ""
   return POST(
     new NextRequest("http://localhost/api/workspace?op=" + op, {
       method: "POST",
@@ -65,7 +79,7 @@ async function post(role, payload, op = "decision") {
         origin: "http://localhost",
         "x-tarnfield": "workspace",
         "content-length": String(Buffer.byteLength(body)),
-        cookie: role ? "tarnfield_access=" + people[role].key : "",
+        cookie: role ? "tarnfield_access=" + token : "",
       },
     })
   )
@@ -626,6 +640,27 @@ test("Cedar can be released, claimed and independently referred with inactive ow
     await referral("underwriter", review, null, assign("senior"))
   )
   assert.ok(await mine("senior"))
+  await db.query("update tarnfield.staff set role='assistant' where id=$1", [
+    people.senior.id,
+  ])
+  try {
+    assert.equal((await post("senior", {}, "session")).status, 401)
+    const { operations } = await import("../lib/server/operations.ts")
+    assert.ok(
+      !(await operations("mine", 0, people.senior.id)).cases.some(
+        (row) => row.id === first.id
+      )
+    )
+    assert.ok(
+      (await queue("assistant", "alerts")).cases.some(
+        (row) => row.id === first.id && row.inactive
+      )
+    )
+  } finally {
+    await db.query("update tarnfield.staff set role='senior' where id=$1", [
+      people.senior.id,
+    ])
+  }
   await saved(
     await referral("senior", review, assignment.events[0].id, decline)
   )
@@ -738,15 +773,8 @@ test("reports and CSV are authenticated and projection excludes private identifi
   assert.throws(() => csv(Array(5002).fill([])), /5,000/)
 })
 
-test("optional server sessions retain staff keys, expire, rotate and revoke without changing case roles", async () => {
-  const migration = await readFile(
-    new URL("../db/002_sessions.sql", import.meta.url),
-    "utf8"
-  )
-  await db.exec(migration)
-  await db.exec(migration)
-  const setting = process.env.TARNFIELD_SERVER_SESSIONS
-  process.env.TARNFIELD_SERVER_SESSIONS = "1"
+test("server sessions retain staff keys, expire, rotate and revoke without changing case roles", async () => {
+  await db.exec("delete from tarnfield.staff_sessions")
   const { key, id } = people.senior
   async function send(op, cookie = "", body = "") {
     return POST(
@@ -773,44 +801,173 @@ test("optional server sessions retain staff keys, expire, rotate and revoke with
     assert.equal((await response.json()).staff.role, "senior")
     return header.split(";")[0]
   }
-  try {
-    const raw = "tarnfield_access=" + key
-    assert.equal((await send("session", raw)).status, 401)
-    const one = await login()
-    const other = await login()
-    assert.notEqual(one, other)
-    assert.equal((await send("operations", one)).status, 200)
-    assert.equal((await send("login", "", one.split("=")[1])).status, 401)
-    const stored = await rows("select token_hash from tarnfield.staff_sessions")
-    assert.equal(stored.length, 2)
-    assert.ok(
-      stored.every(
-        (r) => !one.includes(r.token_hash) && !other.includes(r.token_hash)
+  const raw = "tarnfield_access=" + key
+  assert.equal((await send("session", raw)).status, 401)
+  const one = await login()
+  const other = await login()
+  assert.notEqual(one, other)
+  assert.equal((await send("operations", one)).status, 200)
+  assert.equal((await send("login", "", one.split("=")[1])).status, 401)
+  const stored = await rows("select token_hash from tarnfield.staff_sessions")
+  assert.equal(stored.length, 2)
+  assert.ok(
+    stored.every(
+      (r) => !one.includes(r.token_hash) && !other.includes(r.token_hash)
+    )
+  )
+  const rotated = await login(one)
+  assert.equal((await send("session", one)).status, 401)
+  assert.equal((await send("logout", rotated)).status, 200)
+  assert.equal((await send("operations", rotated)).status, 401)
+  assert.equal((await send("operations", other)).status, 200)
+  await db.exec(
+    "update tarnfield.staff_sessions set issued_at=now()-interval '9 hours',expires_at=now()-interval '1 hour'"
+  )
+  assert.equal((await send("session", other)).status, 401)
+  const fresh = await login()
+  await db.query("update tarnfield.staff set active=false where id=$1", [id])
+  await db.query("update tarnfield.staff set active=true where id=$1", [id])
+  assert.equal((await send("session", fresh)).status, 401)
+  const next = await login()
+  await db.query("update tarnfield.staff set role='underwriter' where id=$1", [
+    id,
+  ])
+  await db.query("update tarnfield.staff set role='senior' where id=$1", [id])
+  assert.equal((await send("session", next)).status, 401)
+  assert.equal((await send("session", await login())).status, 200)
+})
+
+test("staff administration is explicit, audited, and separate from underwriting", async () => {
+  const { id } = people.compliance
+  const op = "staff-change"
+  const data = {
+    action: "create",
+    role: "compliance",
+    name: "Read only reviewer",
+    reason: "Pilot audit",
+  }
+  for (const role of [null, ...Object.keys(people)]) {
+    assert.equal((await post(role, {}, "staff-list")).status, role ? 403 : 401)
+    assert.equal((await post(role, data, op)).status, role ? 403 : 401)
+  }
+  await db.query("insert into tarnfield.administrators(staff_id) values ($1)", [
+    id,
+  ])
+  const change = (body) => post("compliance", body, op)
+  const directory = async () =>
+    (await post("compliance", {}, "staff-list")).json()
+  const member = async () =>
+    (await directory()).members.find((m) => m.name === data.name)
+  for (const extra of [
+    { role: "admin" },
+    { reason: " " },
+    { administrator: true },
+    { name: "" },
+    { key: people.senior.key },
+  ])
+    assert.equal((await change({ ...data, ...extra })).status, 422)
+  assert.equal(
+    (await change({ action: "deactivate", id, version: "0", reason })).status,
+    422
+  )
+  assert.equal((await post("compliance", choose(cedar))).status, 403)
+  const created = await change(data)
+  assert.equal(created.status, 200)
+  const { key } = await created.json()
+  assert.match(key, /^[a-f0-9]{64}$/)
+  assert.equal((await change(data)).status, 422)
+  const request = (op, cookie = "", body = "") =>
+    POST(
+      new NextRequest("http://localhost/api/workspace?op=" + op, {
+        method: "POST",
+        body,
+        headers: {
+          host: "localhost",
+          origin: "http://localhost",
+          "x-tarnfield": "workspace",
+          "content-length": String(body.length),
+          cookie,
+        },
+      })
+    )
+  const signIn = async () => {
+    const res = await request("login", "", key)
+    assert.equal(res.status, 200)
+    const { staff, records } = await res.json()
+    assert.equal(staff.administrator, false)
+    assert.ok(records.some((r) => r.id === "IN-1"))
+    assert.ok(records.some((r) => r.id === "IN-2"))
+    return res.headers.get("set-cookie").split(";")[0]
+  }
+  const one = await signIn(),
+    two = await signIn()
+  for (const op of [
+    "staff-list",
+    "staff-change",
+    "case-assign",
+    "decision",
+    "referral",
+    "broker-approve",
+    "import",
+    "correction-save",
+    "superflow-run",
+  ])
+    assert.equal((await request(op, one)).status, 403)
+  assert.equal((await (await request("account", one)).json()).others, 1)
+  assert.equal((await (await request("end-others", one)).json()).others, 0)
+  assert.equal((await request("operations", two)).status, 401)
+  const target = await member()
+  const mutation = async (action, extra = {}) =>
+    change({
+      action,
+      id: target.id,
+      version: (await member()).version,
+      reason,
+      ...extra,
+    })
+  assert.equal(target.sessions, 1)
+  assert.equal((await mutation("revoke")).status, 200)
+  assert.equal((await request("operations", one)).status, 401)
+  assert.equal(
+    (
+      await change({
+        action: "deactivate",
+        id: target.id,
+        version: target.version,
+        reason,
+      })
+    ).status,
+    422
+  )
+  const three = await signIn()
+  assert.equal((await mutation("deactivate")).status, 200)
+  assert.equal((await request("login", "", key)).status, 401)
+  assert.equal((await mutation("activate")).status, 200)
+  assert.equal((await request("session", three)).status, 401)
+  const four = await signIn()
+  const payload = {
+    id: target.id,
+    version: (await member()).version,
+    action: "role",
+    reason,
+  }
+  assert.deepEqual(
+    (
+      await Promise.all(
+        ["assistant", "underwriter"].map((role) => change({ ...payload, role }))
       )
     )
-    const rotated = await login(one)
-    assert.equal((await send("session", one)).status, 401)
-    assert.equal((await send("logout", rotated)).status, 200)
-    assert.equal((await send("operations", rotated)).status, 401)
-    assert.equal((await send("operations", other)).status, 200)
-    await db.exec(
-      "update tarnfield.staff_sessions set issued_at=now()-interval '9 hours',expires_at=now()-interval '1 hour'"
-    )
-    assert.equal((await send("session", other)).status, 401)
-    const fresh = await login()
-    await db.query("update tarnfield.staff set active=false where id=$1", [id])
-    await db.query("update tarnfield.staff set active=true where id=$1", [id])
-    assert.equal((await send("session", fresh)).status, 401)
-    const next = await login()
-    await db.query(
-      "update tarnfield.staff set role='underwriter' where id=$1",
-      [id]
-    )
-    await db.query("update tarnfield.staff set role='senior' where id=$1", [id])
-    assert.equal((await send("session", next)).status, 401)
-    assert.equal((await send("session", await login())).status, 200)
-  } finally {
-    if (setting === undefined) delete process.env.TARNFIELD_SERVER_SESSIONS
-    else process.env.TARNFIELD_SERVER_SESSIONS = setting
-  }
+      .map((r) => r.status)
+      .sort(),
+    [200, 422]
+  )
+  assert.equal((await request("operations", four)).status, 401)
+  const snapshot = await directory()
+  assert.equal(snapshot.history.length, 5)
+  assert.ok(!JSON.stringify(snapshot).includes(key))
+  assert.doesNotMatch(JSON.stringify(snapshot), /access_hash|token_hash/)
+  await assert.rejects(
+    db.exec("delete from tarnfield.staff_history"),
+    /Append a new record/
+  )
 })

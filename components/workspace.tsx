@@ -20,6 +20,7 @@ import { Field, FieldLabel, FieldGroup } from "@/components/ui/field"
 import {
   openWorkspace,
   signOut,
+  sessionDetails,
   type WorkspaceState,
 } from "@/lib/workspace-client"
 
@@ -50,6 +51,25 @@ export function Workspace({ preview }: { preview: boolean }) {
       active = false
     }
   }, [preview])
+  useEffect(() => {
+    if (!state?.staff) return
+    function ended() {
+      setPractice(false)
+      setView(undefined)
+      setState({})
+      setError("Your session ended or the account changed. Sign in again.")
+    }
+    function check() {
+      if (document.visibilityState === "visible")
+        void sessionDetails().catch(() => {})
+    }
+    window.addEventListener("tarnfield-session-ended", ended)
+    document.addEventListener("visibilitychange", check)
+    return () => {
+      window.removeEventListener("tarnfield-session-ended", ended)
+      document.removeEventListener("visibilitychange", check)
+    }
+  }, [state?.staff])
   if (!state)
     return (
       <main

@@ -12,6 +12,8 @@ const operations = new Set([
   "login",
   "session",
   "logout",
+  "staff-list",
+  "account",
   "superflow-status",
   "superflow-history",
   "operations",
@@ -89,6 +91,100 @@ try {
     if (overflow.length)
       problems.push(name + " overflow " + JSON.stringify(overflow))
   }
+  const accountButton = () => page.getByRole("button", { name: /^Switch view/ })
+  const menuItem = (name) => page.getByRole("menuitem", { name, exact: true })
+  async function logout() {
+    await accountButton().click()
+    await menuItem("Sign out").click()
+    await page.getByLabel("Staff access key").waitFor()
+  }
+  await page.goto(origin)
+  if (process.env.TARNFIELD_ADMIN_KEY) {
+    step = "administrator sign-in"
+    await page
+      .getByLabel("Staff access key")
+      .fill(process.env.TARNFIELD_ADMIN_KEY)
+    await page.getByRole("button", { name: "Open shared inbox" }).click()
+    await accountButton().waitFor()
+    const cookies = await context.cookies()
+    assert.ok(
+      cookies.some(
+        (c) =>
+          c.name === "tarnfield_access" &&
+          c.value.startsWith("s1_") &&
+          c.httpOnly &&
+          c.sameSite === "Strict"
+      )
+    )
+    for (const width of [1440, 375, 320]) {
+      await page.setViewportSize({ width, height: width === 1440 ? 960 : 850 })
+      step = "staff directory " + width
+      await accountButton().click()
+      await menuItem("Staff administration").click()
+      const dialog = page.getByRole("dialog")
+      await dialog.getByRole("button", { name: "Add staff" }).waitFor()
+      await shot("staff-" + width)
+      await dialog.getByRole("tab", { name: "Access history" }).click()
+      await dialog.getByText("Most recent 50 staff changes").waitFor()
+      await dialog.getByRole("tab", { name: "Staff", exact: true }).click()
+      await dialog.getByRole("button", { name: "Add staff" }).click()
+      const create = dialog.getByRole("button", {
+        name: "Create account",
+        exact: true,
+      })
+      assert.ok(await create.isDisabled())
+      await dialog.getByLabel("Staff name").fill("Synthetic test only")
+      await dialog
+        .getByLabel("Reason for change")
+        .fill("Preview account controls without saving.")
+      assert.ok(await create.isEnabled())
+      await shot("staff-create-" + width)
+      await dialog.getByRole("button", { name: "Cancel" }).click()
+      await dialog
+        .getByRole("button", { name: /^Manage / })
+        .first()
+        .click()
+      await menuItem("Change role").click()
+      assert.ok(
+        await dialog.getByRole("button", { name: "Change role" }).isDisabled()
+      )
+      await dialog.getByRole("button", { name: "Cancel" }).click()
+      await dialog.getByRole("button", { name: "Add staff" }).waitFor()
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "hidden" })
+      console.log(
+        "PASS staff directory, history, create and edit previews",
+        width
+      )
+    }
+    step = "administrator read-only review"
+    await page.setViewportSize({ width: 1440, height: 960 })
+    await accountButton().click()
+    await page
+      .getByRole("menuitemradio", { name: /^Senior underwriter/ })
+      .click()
+    await tab("Open").click()
+    for (const title of ["Birchway Office Supply", "Cedar Books LLC"]) {
+      step = "read-only " + title
+      await text(title).first().click()
+      const dialog = page.getByRole("dialog")
+      await dialog.getByText("Case owner").waitFor()
+      assert.equal(
+        await dialog
+          .getByRole("button", {
+            name: /Assign case|Record decision|Add corrected evidence/,
+          })
+          .count(),
+        0
+      )
+      await page.keyboard.press("Escape")
+      await dialog.waitFor({ state: "hidden" })
+    }
+    step = "administrator logout"
+    await logout()
+    console.log("PASS administrator view switch and both read-only reviews")
+  }
+
   step = "assistant login"
   await page.clock.install()
   await page.goto(origin)
@@ -96,6 +192,13 @@ try {
     .getByLabel("Staff access key")
     .fill(process.env.TARNFIELD_STAFF_KEY)
   await page.getByRole("button", { name: "Open shared inbox" }).click()
+  await accountButton().click()
+  assert.equal(await menuItem("Staff administration").count(), 0)
+  await menuItem("Account and sessions").click()
+  await text("Other active sessions").waitFor()
+  await shot("sessions")
+  await page.keyboard.press("Escape")
+  await page.getByRole("dialog").waitFor({ state: "hidden" })
   // Monitor reads come from the shared inbox. Simulate a dropped refresh
   // in the isolated browser only and verify the last snapshot survives.
   async function navigate(label, width) {
@@ -595,6 +698,10 @@ try {
     0
   )
   console.log("PASS changed review blocked with a refresh instruction")
+  fixtures.clear()
+  await page.keyboard.press("Escape")
+  await page.getByRole("dialog").waitFor({ state: "hidden" })
+  await logout()
   step = "layout and page errors"
   if (problems.length) console.log(problems)
   assert.equal(problems.length, 0)

@@ -1,4 +1,10 @@
-import { currentStaff, startSession, endSession } from "@/lib/server/sessions"
+import { directory, manageStaff } from "@/lib/server/staff-admin"
+import {
+  currentStaff,
+  startSession,
+  endSession,
+  sessionInfo,
+} from "@/lib/server/sessions"
 import { caseReport, submissionCSV, decisionCSV } from "@/lib/server/reports"
 import { after, NextRequest, NextResponse } from "next/server"
 import { touch } from "@/lib/server/worker-signal"
@@ -88,7 +94,8 @@ export async function POST(req: NextRequest) {
           ? 16 * 1024 * 1024
           : op === "correction-preview" || op === "correction-save"
             ? 6 * 1024 * 1024
-            : op === "case-assign" ||
+            : op === "staff-change" ||
+                op === "case-assign" ||
                 op === "broker-approve" ||
                 op === "decision" ||
                 op === "referral"
@@ -100,6 +107,12 @@ export async function POST(req: NextRequest) {
     const staff =
       op === "login" ? await authenticate(key) : await currentStaff(previous)
     if (!staff) return json({ error: "Sign in with an active staff key." }, 401)
+    const expected = req.headers.get("x-tarnfield-staff")
+    if (expected && expected !== staff.id)
+      return json(
+        { error: "The signed-in account changed. Refresh the inbox." },
+        401
+      )
     if (op === "login" || op === "session") {
       const [records, reviewers, owners] = await Promise.all([
         listInbox(),
@@ -119,6 +132,14 @@ export async function POST(req: NextRequest) {
           maxAge: 28800,
         })
       return res
+    }
+    if (op === "account" || op === "end-others")
+      return json(await sessionInfo(previous, staff, op === "end-others"))
+    if (op === "staff-list" || op === "staff-change") {
+      if (!staff.administrator)
+        return json({ error: "Administrator access required." }, 403)
+      if (op === "staff-list") return json(await directory())
+      return json(await manageStaff(await req.json().catch(() => null), staff))
     }
     if (op === "case-report")
       return json(

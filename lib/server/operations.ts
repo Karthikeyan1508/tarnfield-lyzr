@@ -40,7 +40,8 @@ export async function operations(
       ) end as region,
       case when d.action is null then owner.name end as owner,
       case when d.action is null then owner.id::text end as owner_id,
-      (d.action is null and handoff.detail->>'ownerId' is not null and owner.id is null) as inactive,
+      (d.action is null and handoff.detail->>'ownerId' is not null and owner.id is null)
+      or (coalesce(h.event='referral_assigned',false) and eligible.id is null) as inactive,
       case when d.action is null then handoff.occurred_at when h.event='referral_assigned' then h.occurred_at end as assigned,
       case when (r.packet#>>'{lossPeriod,issued}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
            and not coalesce(r.result->'issues' ?| array['INVALID_LOSS_DATES','MISSING_LOSS_RUNS'],false) then
@@ -52,7 +53,7 @@ export async function operations(
       case when h.event='referral_assigned' then h.detail->>'assignee'
         when h.event='referral_resolved' then h.detail->>'actor'
         when d.action<>'refer' then staff.name end as reviewer,
-      case when h.event='referral_assigned' then h.detail->>'assigneeId'
+      case when h.event='referral_assigned' then eligible.id::text
         when h.event='referral_resolved' then h.actor_id::text
         when d.action<>'refer' then d.actor_id::text end as reviewer_id
     from tarnfield.submissions s cross join clock
@@ -65,6 +66,7 @@ export async function operations(
     left join lateral (select event,detail,actor_id,occurred_at from tarnfield.audit_events
       where review_id=d.review_id and event in ('referral_resolved','referral_assigned')
       order by id desc limit 1) h on d.action='refer'
+    left join tarnfield.staff eligible on eligible.id::text=h.detail->>'assigneeId' and eligible.active and eligible.role in ('senior','cuo')
   ), classified as (
     select *,coalesce(action,case when finding='HOLD' or remaining<0 then 'held' else 'ready' end) as stage,
       coalesce(remaining<0,false) and (action is null or action='refer') as expired,

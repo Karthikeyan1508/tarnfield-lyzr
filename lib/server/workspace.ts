@@ -51,11 +51,16 @@ function digest(data: string | Uint8Array) {
   return createHash("sha256").update(data).digest("hex")
 }
 export class IntakeFailure extends Error {}
-export type Staff = { id: string; name: string; role: string }
+export type Staff = {
+  id: string
+  name: string
+  role: string
+  administrator?: boolean
+}
 export async function authenticate(key: string): Promise<Staff | undefined> {
   if (!/^[0-9a-f]{64}$/.test(key)) return
   const [staff] = await database().query(
-    "select id,name,role from tarnfield.staff where access_hash=$1 and active",
+    "select id,name,role,(role='compliance' and exists(select from tarnfield.administrators a where a.staff_id=s.id)) as administrator from tarnfield.staff s where access_hash=$1 and active",
     [digest(key)]
   )
   return staff as Staff | undefined

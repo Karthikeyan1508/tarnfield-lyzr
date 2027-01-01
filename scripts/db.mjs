@@ -37,6 +37,12 @@ try {
     await db.query(
       await readFile(new URL("../db/002_sessions.sql", import.meta.url), "utf8")
     )
+    await db.query(
+      await readFile(
+        new URL("../db/003_staff_admin.sql", import.meta.url),
+        "utf8"
+      )
+    )
     await db.query("commit")
     console.log("Tarnfield schema ready · " + guide.version)
   } else if (

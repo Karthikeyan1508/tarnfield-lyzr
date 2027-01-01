@@ -751,12 +751,13 @@ export default function OperationsDashboard({
                               </span>
                               {(row.stage === "ready" ||
                                 row.stage === "held" ||
-                                row.personal) && (
+                                row.personal ||
+                                row.inactive) && (
                                 <span className="text-xs text-muted-foreground">
                                   {row.personal
                                     ? "Assigned to you"
                                     : row.inactive
-                                      ? "Inactive owner · Reassign"
+                                      ? "Assignment unavailable · Reassign"
                                       : (row.owner ?? "Unassigned")}
                                   {row.personal && row.assigned
                                     ? " · " +
