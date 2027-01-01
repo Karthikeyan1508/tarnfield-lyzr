@@ -1,3 +1,4 @@
+import type { Owner } from "./ownership"
 import type { Operations, CaseFilter } from "./operations"
 import type { Decision, Reviewer } from "./decisions"
 import type { BrokerState } from "./agents/broker"
@@ -10,6 +11,20 @@ export type StaffSession = {
   name: string
   role: string
   reviewers: Reviewer[]
+  owners?: Owner[]
+}
+
+export async function assignCase(
+  reviewId: string,
+  assignmentId: string | null,
+  ownerId: string | null,
+  reason: string
+): Promise<Imported> {
+  const response = await request(
+    "case-assign",
+    JSON.stringify({ reviewId, assignmentId, ownerId, reason })
+  )
+  return { ...(await response.json()), files: [] }
 }
 
 export async function submitReferral(

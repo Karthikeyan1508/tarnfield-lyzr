@@ -118,6 +118,103 @@ test("the decision API rejects unauthenticated, unauthorized and malformed reque
   assert.equal((await rows("select * from tarnfield.decisions")).length, 0)
 })
 
+function handoff(role, review, target, assignmentId = null, extra = {}) {
+  return post(
+    role,
+    {
+      reviewId: review.reviewId,
+      ownerId: target ? people[target].id : null,
+      assignmentId,
+      reason,
+      ...extra,
+    },
+    "case-assign"
+  )
+}
+async function queue(role, filter = "mine") {
+  return (
+    await post(
+      role,
+      {},
+      "operations&filter=" + filter + "&staffId=" + people.underwriter.id
+    )
+  ).json()
+}
+
+test("Birchway ownership requires an authorized staff member, valid reason and current handoff", async () => {
+  const { staff: session } = await (
+    await post("assistant", {}, "session")
+  ).json()
+  assert.deepEqual(session.owners.map((p) => p.role).sort(), [
+    "cuo",
+    "senior",
+    "underwriter",
+  ])
+  assert.deepEqual(Object.keys(session.owners[0]).sort(), [
+    "id",
+    "name",
+    "role",
+  ])
+  assert.equal((await handoff(null, birch, "senior")).status, 401)
+  assert.equal((await handoff("compliance", birch, "senior")).status, 403)
+  for (const extra of [
+    { reason: " " },
+    { reason: "x".repeat(1601) },
+    { actorId: staff.id },
+    { ownerId: people.assistant.id },
+    { ownerId: randomUUID() },
+    { ownerId: null },
+  ])
+    assert.equal(
+      (await handoff("assistant", birch, "senior", null, extra)).status,
+      422
+    )
+  assert.equal((await handoff("underwriter", birch, "senior")).status, 422)
+  const race = await Promise.all(
+    ["assistant", "underwriter"].map((role) =>
+      handoff(role, birch, "underwriter")
+    )
+  )
+  assert.deepEqual(race.map((r) => r.status).sort(), [201, 422])
+  const record = await saved(race.find((r) => r.status === 201))
+  const [first] = record.remote.assignments
+  assert.equal(first.ownerId, people.underwriter.id)
+  assert.equal(first.available, true)
+  assert.equal(
+    (await queue("underwriter")).cases[0].name,
+    "Birchway Office Supply"
+  )
+  assert.equal((await queue("assistant")).matches, 0)
+  assert.equal(
+    (await queue("underwriter", "alerts")).cases.find(
+      (row) => row.id === record.id
+    ).personal,
+    true
+  )
+  const moved = await saved(
+    await handoff("underwriter", birch, "senior", first.id)
+  )
+  assert.equal(moved.remote.assignments.length, 2)
+  const latest = moved.remote.assignments.at(-1)
+  assert.equal(latest.actor, people.underwriter.name)
+  assert.equal(latest.reason, reason)
+  assert.equal((await handoff("assistant", birch, null, first.id)).status, 422)
+  assert.equal(
+    (await handoff("underwriter", birch, "underwriter", latest.id)).status,
+    422
+  )
+  assert.equal(
+    (await handoff("assistant", birch, "senior", latest.id)).status,
+    422
+  )
+  assert.equal((await queue("underwriter")).matches, 0)
+  assert.equal(
+    (await queue("senior")).reviewers.find((r) => r.name === people.senior.name)
+      .owned,
+    1
+  )
+})
+
 test("Birchway rejects all actions on hold and only senior authority can quote the corrected $10.8M amount", async () => {
   const original = (await listInbox()).find(
     (r) => r.remote.reviewId === birch.reviewId
@@ -135,6 +232,13 @@ test("Birchway rejects all actions on hold and only senior authority can quote t
   const preview = await correctEvidence(data, staff, false)
   data.set("token", preview.token)
   const { remote, packet } = await correctEvidence(data, staff, true)
+  assert.equal(remote.assignments.at(-1).ownerId, people.senior.id)
+  assert.equal(remote.assignments.at(-1).revision, 1)
+  assert.equal(
+    (await handoff("assistant", birch, null, remote.assignments.at(-1).id))
+      .status,
+    422
+  )
   assert.equal((await post("senior", choose(birch))).status, 422)
   assert.equal(decisionOptions("underwriter", remote, packet).canQuote, false)
   assert.equal(decisionOptions("senior", remote, packet).canQuote, true)
@@ -144,6 +248,12 @@ test("Birchway rejects all actions on hold and only senior authority can quote t
   const result = await post("senior", choose(remote))
   assert.equal(result.status, 201)
   const saved = await result.json()
+  assert.equal((await queue("senior")).matches, 0)
+  assert.equal(
+    (await handoff("assistant", remote, null, remote.assignments.at(-1).id))
+      .status,
+    422
+  )
   assert.equal(saved.role, "senior")
   assert.equal(saved.actor, people.senior.name)
   assert.equal(saved.action, "quote")
@@ -471,4 +581,78 @@ test("Cedar guide referrals honor the senior ceiling and require chief approval 
       )
     } else assert.equal((await saved(response)).events[1].action, "quote")
   }
+})
+
+test("Cedar can be released, claimed and independently referred with inactive owner recovery", async () => {
+  const review = await variation()
+  const first = await saved(await handoff("senior", review, "senior"))
+  const id = first.remote.assignments[0].id
+  await db.query("update tarnfield.staff set active=false where id=$1", [
+    people.senior.id,
+  ])
+  try {
+    const alerts = await queue("assistant", "alerts")
+    assert.ok(alerts.cases.some((row) => row.id === first.id && row.inactive))
+    assert.ok(
+      (await queue("assistant", "unassigned")).cases.some(
+        (row) => row.id === first.id
+      )
+    )
+    const released = await saved(await handoff("assistant", review, null, id))
+    const release = released.remote.assignments.at(-1)
+    assert.equal(release.owner, null)
+    assert.equal(
+      (await handoff("assistant", review, "senior", release.id)).status,
+      422
+    )
+    assert.equal(
+      (await handoff("underwriter", review, "underwriter")).status,
+      422
+    )
+    await saved(await handoff("underwriter", review, "underwriter", release.id))
+  } finally {
+    await db.query("update tarnfield.staff set active=true where id=$1", [
+      people.senior.id,
+    ])
+  }
+  const mine = async (role) =>
+    (await queue(role)).cases.some((row) => row.id === first.id)
+  assert.ok(await mine("underwriter"))
+  await saved(await post("underwriter", choose(review, "refer")))
+  assert.ok(!(await mine("underwriter")))
+  const assignment = await saved(
+    await referral("underwriter", review, null, assign("senior"))
+  )
+  assert.ok(await mine("senior"))
+  await saved(
+    await referral("senior", review, assignment.events[0].id, decline)
+  )
+  assert.ok(!(await mine("senior")))
+})
+test("loss report warnings use Eastern calendar dates and disappear when decided", async () => {
+  const { reportNotice } = await import("../lib/ownership.ts")
+  const [{ today }] = await rows(
+    "select (now() at time zone 'America/New_York')::date::text as today"
+  )
+  for (const n of [8, 7, 1, 0, -1]) {
+    const issued = new Date(Date.parse(today) - (90 - n) * 86400000)
+      .toISOString()
+      .slice(0, 10)
+    const review = await variation({ lossPeriod: { issued } })
+    const assigned = await saved(
+      await handoff("assistant", review, "underwriter")
+    )
+    const row = (await queue("underwriter")).cases.find(
+      (r) => r.id === assigned.id
+    )
+    assert.equal(row.remaining, n)
+    assert.equal(row.expired, n < 0)
+    assert.equal(Boolean(reportNotice(n)), n <= 7)
+    const warnings = await queue("assistant", "expiring")
+    assert.equal(
+      warnings.cases.some((r) => r.id === assigned.id),
+      n >= 0 && n <= 7
+    )
+  }
+  assert.equal(reportNotice(null), null)
 })

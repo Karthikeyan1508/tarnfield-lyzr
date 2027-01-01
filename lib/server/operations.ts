@@ -1,4 +1,10 @@
-import { database, decisionReviewSQL, IntakeFailure } from "./workspace.ts"
+import { warningDays } from "../ownership.ts"
+import {
+  database,
+  decisionReviewSQL,
+  ownerEventsSQL,
+  IntakeFailure,
+} from "./workspace.ts"
 import { workflowActivitySQL } from "./workflow-monitor.ts"
 import { caseFilters, pageSize, type Operations } from "../operations.ts"
 
@@ -6,7 +12,8 @@ import { caseFilters, pageSize, type Operations } from "../operations.ts"
 // the human referral, whose assignment and resolution stay on its first review.
 export async function operations(
   filter = "all",
-  page = 0
+  page = 0,
+  staffId: string | null = null
 ): Promise<Operations> {
   if (
     !Object.hasOwn(caseFilters, filter) ||
@@ -30,10 +37,14 @@ export async function operations(
           when count(*)=count(nullif(trim(state),'')) then min(state) end
         from jsonb_array_elements_text(r.packet->'states') as states(state)
       ) end as region,
+      case when d.action is null then owner.name end as owner,
+      case when d.action is null then owner.id::text end as owner_id,
+      (d.action is null and handoff.detail->>'ownerId' is not null and owner.id is null) as inactive,
+      case when d.action is null then handoff.occurred_at when h.event='referral_assigned' then h.occurred_at end as assigned,
       case when (r.packet#>>'{lossPeriod,issued}') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
            and not coalesce(r.result->'issues' ?| array['INVALID_LOSS_DATES','MISSING_LOSS_RUNS'],false) then
-        today-(r.packet#>>'{lossPeriod,issued}')::date>90
-        else coalesce(r.result->'issues' ? 'STALE_LOSS_REPORT',false) end as stale,
+        90-(today-(r.packet#>>'{lossPeriod,issued}')::date)
+        when r.result->'issues' ? 'STALE_LOSS_REPORT' then -1 end as remaining,
       coalesce(d.action='refer',false) as referred,
       coalesce(h.detail->>'action',d.action) as action,
       case when d.action='refer' then h.occurred_at else d.decided_at end as handled,
@@ -47,17 +58,25 @@ export async function operations(
     join lateral (select id,submission_id,packet,result,revision from tarnfield.reviews
       where submission_id=s.id order by revision desc limit 1) r on true
     left join tarnfield.decisions d on d.review_id=${decisionReviewSQL}
+    left join lateral (${ownerEventsSQL} order by e.id desc limit 1) handoff on d.action is null
+    left join tarnfield.staff owner on owner.id=(handoff.detail->>'ownerId')::uuid and owner.active and owner.role in ('underwriter','senior','cuo')
     left join tarnfield.staff staff on staff.id=d.actor_id
     left join lateral (select event,detail,actor_id,occurred_at from tarnfield.audit_events
       where review_id=d.review_id and event in ('referral_resolved','referral_assigned')
       order by id desc limit 1) h on d.action='refer'
   ), classified as (
-    select *,coalesce(action,case when finding='HOLD' or stale then 'held' else 'ready' end) as stage,
-      stale and (action is null or action='refer') as expired,
+    select *,coalesce(action,case when finding='HOLD' or remaining<0 then 'held' else 'ready' end) as stage,
+      coalesce(remaining<0,false) and (action is null or action='refer') as expired,
+      coalesce(remaining between 0 and ${warningDays},false) and (action is null or action='refer') as expiring,
+      coalesce((action is null and owner_id=$4::text) or (action='refer' and reviewer_id=$4::text),false) as personal,
       case when action in ('quote','decline') then extract(epoch from handled-received_at) end as elapsed
     from current_cases
+  ), workload as (
+    select *,personal or expired or expiring or inactive as notice from classified
   ), matching as (
-    select * from classified where $1='all' or stage=$1
+    select * from workload where $1='all'
+      or ($1='mine' and personal) or ($1='alerts' and notice)
+      or ($1='expiring' and expiring) or ($1='unassigned' and action is null and owner_id is null) or stage=$1
       or ($1='conflicts' and conflict and stage='held') or ($1='expired' and expired)
       or ($1='referred' and referred)
   ), dates as (
@@ -73,19 +92,26 @@ export async function operations(
     from classified where stage in ('held','ready','refer') and property>0 and not conflict
     group by 1 order by amount desc, region
   ), reviewers as (
-    select coalesce(max(reviewer),'Unassigned') as name,
+    select coalesce(max(coalesce(reviewer,owner)),'Unassigned') as name,
+      count(*) filter(where action is null) as owned,
       count(*) filter(where stage='refer') as pending,
       count(*) filter(where stage in ('quote','decline')) as decisions
-    from classified where action is not null group by reviewer_id
+    from classified group by coalesce(reviewer_id,owner_id)
     order by pending desc, decisions desc, name
   ), listed as (
     select id as submission, 'IN-'||number as id,applicant as name,reference,revision,
-      received_at as received,stage,expired,conflict,reason,reviewer,authority,
+      received_at as received,stage,expired,conflict,reason,reviewer,authority,owner,inactive,assigned,personal,
+      case when action is null or action='refer' then remaining end as remaining,
       finding='REFERRAL_REQUIRED' as exception
-    from matching order by received_at,number limit $2 offset $3
+    from matching order by case when $1 in ('mine','alerts','expiring') then remaining end asc nulls last,
+      case when $1='alerts' then assigned end desc nulls last,received_at,number limit $2 offset $3
   )
   select json_build_object(
     'observed',now(), 'total',count(*),
+    'mine',count(*) filter(where personal),
+    'alerts',count(*) filter(where notice),
+    'unassigned',count(*) filter(where action is null and owner_id is null),
+    'expiring',count(*) filter(where expiring),
     'held',count(*) filter(where stage='held'),
     'ready',count(*) filter(where stage='ready'),
     'refer',count(*) filter(where stage='refer'),
@@ -106,8 +132,8 @@ export async function operations(
     ) from activity),
     'matches',(select count(*) from matching),
     'cases',coalesce((select json_agg(listed) from listed),'[]')
-  ) as snapshot from classified`,
-    [filter, pageSize, page * pageSize]
+  ) as snapshot from workload`,
+    [filter, pageSize, page * pageSize, staffId]
   )
   return row.snapshot
 }

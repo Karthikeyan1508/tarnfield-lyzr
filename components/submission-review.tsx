@@ -26,6 +26,7 @@ import {
   roleTitles,
   type Decision,
 } from "@/lib/decisions"
+import { CaseOwner } from "@/components/case-owner"
 import { ReviewAgents, FlowHistory } from "@/components/review-agents"
 import { CaseStatus } from "@/components/case-labels"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
@@ -573,6 +574,15 @@ export function SubmissionReview({
             value="review"
             className="min-w-0 px-5 py-6 sm:px-9 sm:py-8"
           >
+            {remote && !remote.decision && (
+              <CaseOwner
+                key={remote.reviewId}
+                name={file.name}
+                remote={remote}
+                operator={operator}
+                onSaved={onSaved}
+              />
+            )}
             {expired && (
               <Alert variant="attention" className="mb-6">
                 <CircleAlert />
@@ -638,6 +648,20 @@ export function SubmissionReview({
             className="min-w-0 px-5 py-6 sm:px-9 sm:py-8"
           >
             <ol className="flex flex-col divide-y leading-relaxed wrap-anywhere [&>li]:py-7 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
+              {remote?.assignments?.toReversed().map((entry) => (
+                <li key={entry.id}>
+                  <p className="font-medium">
+                    {entry.owner
+                      ? "Assigned to " + entry.owner
+                      : "Returned to unassigned"}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {entry.actor} · Revision {entry.revision} ·{" "}
+                    {new Date(entry.at).toLocaleString()}
+                  </p>
+                  <p className="mt-2 whitespace-pre-wrap">{entry.reason}</p>
+                </li>
+              ))}
               {remote?.history.length ? (
                 <>
                   <li>

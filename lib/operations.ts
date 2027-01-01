@@ -1,5 +1,9 @@
 export const caseFilters = {
   all: "All submissions",
+  mine: "My cases",
+  unassigned: "Unassigned cases",
+  alerts: "Notifications",
+  expiring: "Expiring loss reports",
   held: "Awaiting evidence",
   ready: "Ready for review",
   refer: "Pending referrals",
@@ -16,6 +20,10 @@ export const pageSize = 8
 export type Operations = {
   observed: string
   total: number
+  mine: number
+  alerts: number
+  unassigned: number
+  expiring: number
   held: number
   ready: number
   refer: number
@@ -27,7 +35,12 @@ export type Operations = {
   turnaround: number | null
   days: { day: string; received: number; seconds: number | null }[]
   property: { region: string; amount: number; cases: number }[]
-  reviewers: { name: string; pending: number; decisions: number }[]
+  reviewers: {
+    name: string
+    owned: number
+    pending: number
+    decisions: number
+  }[]
   flows: {
     completed: number
     failed: number
@@ -47,6 +60,11 @@ export type Operations = {
     conflict: boolean
     reason: string | null
     reviewer: string | null
+    owner: string | null
+    remaining: number | null
+    inactive: boolean
+    assigned: string | null
+    personal: boolean
     authority: string | null
     exception: boolean
   }[]

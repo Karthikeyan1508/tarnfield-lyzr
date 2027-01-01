@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server"
 import { touch } from "@/lib/server/worker-signal"
+import { caseOwners, saveOwner } from "@/lib/server/ownership"
 import { operations } from "@/lib/server/operations"
 import { workflowMonitor } from "@/lib/server/workflow-monitor"
 import {
@@ -83,7 +84,10 @@ export async function POST(req: NextRequest) {
           ? 16 * 1024 * 1024
           : op === "correction-preview" || op === "correction-save"
             ? 6 * 1024 * 1024
-            : op === "broker-approve" || op === "decision" || op === "referral"
+            : op === "case-assign" ||
+                op === "broker-approve" ||
+                op === "decision" ||
+                op === "referral"
               ? 16384
               : 1024)
     )
@@ -95,12 +99,13 @@ export async function POST(req: NextRequest) {
     const staff = await authenticate(key)
     if (!staff) return json({ error: "Sign in with an active staff key." }, 401)
     if (op === "login" || op === "session") {
-      const [records, reviewers] = await Promise.all([
+      const [records, reviewers, owners] = await Promise.all([
         listInbox(),
         isUnderwriter(staff.role) ? referralReviewers() : [],
+        staff.role === "compliance" ? [] : caseOwners(),
       ])
       schedule(staff)
-      const res = json({ staff: { ...staff, reviewers }, records })
+      const res = json({ staff: { ...staff, reviewers, owners }, records })
       if (op === "login")
         res.cookies.set(cookie, key, {
           httpOnly: true,
@@ -113,12 +118,21 @@ export async function POST(req: NextRequest) {
         })
       return res
     }
+    if (op === "case-assign") {
+      if (staff.role === "compliance")
+        return json({ error: "Read-only access." }, 403)
+      return json(
+        await saveOwner(await req.json().catch(() => null), staff),
+        201
+      )
+    }
     if (op === "operations") {
       const params = req.nextUrl.searchParams
       return json(
         await operations(
           params.get("filter") ?? "all",
-          Number(params.get("page") ?? 0)
+          Number(params.get("page") ?? 0),
+          staff.id
         )
       )
     }

@@ -1,3 +1,4 @@
+import type { Assignment } from "../ownership.ts"
 import type { Decision } from "../decisions.ts"
 import type { Facts, LossPeriod } from "../../reference/appetite.ts"
 
@@ -75,6 +76,7 @@ export type Imported = {
   packet: Packet
   remote?: {
     author: string
+    assignments?: Assignment[]
     decision?: Decision | null
     reviewId: string
     revision: number

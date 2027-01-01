@@ -105,7 +105,7 @@ export const reservationSQL = (
 ) => `insert into tarnfield.audit_events(review_id,actor_id,event,detail)
  select r.id,$2,'${kind}_agent_started',$3::jsonb from tarnfield.reviews r
  where r.id=$1 and ${openReviewSQL}
- ${compareAttempt ? "and $5::bigint is not distinct from (select max(id) from tarnfield.audit_events where review_id=r.id)" : ""}
+ ${compareAttempt ? "and $5::bigint is not distinct from (select max(id) from tarnfield.audit_events where review_id=r.id and event<>'case_assigned')" : ""}
  and exists(select from tarnfield.staff where id=$2 and active and role='assistant')
  ${automatic ? "and not exists(select from tarnfield.audit_events where review_id=r.id and (event like '%_agent_started' or event='superflow_rejected'))" : ""}
  and not exists(

@@ -32,7 +32,7 @@ async function snapshot(reviewId: string, staff: Staff) {
       ...stages.map((kind) => runQuery(db, reviewId, kind, versions[kind])),
       db.query(
         `select a.event,a.detail->>'queueFlow' as queued,
- (select max(id) from tarnfield.audit_events where review_id=$1) as last_event_id,
+ (select max(id) from tarnfield.audit_events where review_id=$1 and event<>'case_assigned') as last_event_id,
  a.detail->>'executionId' as execution,a.detail->>'versionId' as deployment,
  a.detail->>'phase' as phase,a.detail->>'code' as code,
  a.detail->>'stage' as stage,a.detail->>'versionNumber' as version,

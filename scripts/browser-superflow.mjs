@@ -103,6 +103,17 @@ try {
   }
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: width > 600 ? 960 : 850 })
+    for (const label of ["My cases", "Notifications"]) {
+      step = label + " " + width
+      await navigate(label, width)
+      await page.getByRole("heading", { name: label, exact: true }).waitFor()
+      await page.getByRole("heading", { name: /^Submissions \(/ }).waitFor()
+      assert.ok(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth
+        )
+      )
+    }
     step = "operations overview " + width
     await navigate("Operations", width)
     const table = page.getByRole("table", { name: "Operations submissions" })
@@ -185,6 +196,29 @@ try {
         .first()
         .waitFor()
       assert.equal(await tab("Review").getAttribute("aria-selected"), "true")
+      step = "assignment preview " + id + " " + width
+      await page
+        .getByRole("button", { name: "Assign case", exact: true })
+        .click()
+      const save = page.getByRole("button", { name: "Save assignment" })
+      assert.ok(await save.isDisabled())
+      await page.getByText("Choose underwriting staff", { exact: true }).click()
+      await page.getByRole("menuitemradio").first().click()
+      assert.ok(await save.isDisabled())
+      await page
+        .getByLabel("Assignment reason")
+        .fill("Check the submitted evidence before review.")
+      assert.ok(await save.isEnabled())
+      await page.getByRole("menuitemradio").first().waitFor({ state: "hidden" })
+      if (process.env.TARNFIELD_SHOTS)
+        await page.screenshot({
+          path: join(
+            process.env.TARNFIELD_SHOTS,
+            "assignment-" + id + "-" + width + ".png"
+          ),
+        })
+      await page.getByRole("button", { name: "Cancel", exact: true }).click()
+      await save.waitFor({ state: "hidden" })
       await page.keyboard.press("Escape")
       await sheet.waitFor({ state: "hidden" })
     }

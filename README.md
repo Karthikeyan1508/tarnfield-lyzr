@@ -196,6 +196,14 @@ Sign in and select **Operations** in the sidebar or mobile queue menu. The dashb
 
 Run `node --test tests/operations.test.mjs tests/decision.test.mjs` for isolated database and authorization checks. The Phase 4.2 browser suite also checks Operations against the shared synthetic pilot records, including the original Birchway and Cedar cases and their labelled referral copies.
 
+## Phase 5.1 · Case assignment and workload
+
+1. Open a shared case and use **Assign case** in Review. Select active underwriting staff, explain the handoff and save. **Reassign case** also offers **Return to unassigned**. Search the inbox by owner or open **Unassigned** under Operations. Inactive owners appear here for reassignment.
+2. **My cases** follows the signed-in account across view changes. It includes owned open submissions and independently assigned pending referrals. **Notifications** combines personal work with shared inactive-owner and loss report warnings. One row per submission, earliest report expiry first. These are live conditions, refreshed when opening the view, returning from review or selecting **Refresh**. No read receipts, outbound messages or polling.
+3. The pilot allows assistants, senior underwriters and chiefs to coordinate open assignments. Underwriters can claim unassigned cases and transfer or release their own. Compliance and switched views are read-only. Ownership never grants decision authority or restricts another authorized underwriter from deciding.
+4. Each change appends a reason, actor, time, target and revision to History. A submission lock checks the current revision and prior assignment, including releases. A correction carries ownership forward. A decision ends open ownership. A referral uses its own independent assignment process. A final decision removes the submission from active work.
+5. The warning window starts seven days before the last valid loss report day. Day 90 is still valid in Eastern time. These reminders do not establish a review SLA. No general overdue date is calculated without an approved deadline.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.

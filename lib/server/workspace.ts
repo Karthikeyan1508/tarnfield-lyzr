@@ -73,6 +73,11 @@ export const latestReviewSQL = `not exists(select from tarnfield.reviews newer
  where newer.submission_id=r.submission_id and newer.revision>r.revision)`
 export const openReviewSQL = `${latestReviewSQL} and ${decisionReviewSQL} is null`
 
+// Ownership belongs to the submission. Each event keeps its evidence revision.
+export const ownerEventsSQL = `select e.id,e.detail,e.occurred_at from tarnfield.reviews v
+ join tarnfield.audit_events e on e.review_id=v.id
+ where v.submission_id=r.submission_id and e.event='case_assigned'`
+
 // Independently cap open work, unresolved referrals and final outcomes.
 const inboxSQL = `with queue as (
  select s.id,r.id as review_id,d.review_id as decision_id,
@@ -87,7 +92,13 @@ const inboxSQL = `with queue as (
    where review_id=d.review_id and event='referral_resolved' order by id desc limit 1) resolution on d.action='refer'
  where ($1::uuid is null or s.id=$1)
 )
-select s.number,s.received_at,a.name as author,r.id as review_id,r.revision,r.packet,r.result,r.reviewed_on::text,
+select s.number,s.received_at,a.name as author,
+ (select coalesce(jsonb_agg(o.detail || jsonb_build_object(
+   'id',o.id::text,'at',o.occurred_at,'available',coalesce(person.active and person.role in ('underwriter','senior','cuo'),false))
+   order by o.id),'[]'::jsonb)
+  from (${ownerEventsSQL}) o
+  left join tarnfield.staff person on person.id=(o.detail->>'ownerId')::uuid) as assignments,
+ r.id as review_id,r.revision,r.packet,r.result,r.reviewed_on::text,
  case when d.review_id is not null then jsonb_build_object(
  'revision',(select revision from tarnfield.reviews where id=d.review_id),
  'actorId',d.actor_id,'events',coalesce((select jsonb_agg(
@@ -123,6 +134,7 @@ export async function listInbox(submissionId?: string) {
     packet: row.packet,
     remote: {
       author: row.author,
+      assignments: row.assignments,
       decision: row.decision,
       docs: row.docs,
       result: row.result,

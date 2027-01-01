@@ -1,5 +1,6 @@
 "use client"
 
+import { reportNotice } from "@/lib/ownership"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
   ArrowUpRight,
@@ -370,24 +371,36 @@ function Breakdown({
         <CardHeader>
           <CardTitle>Reviewer workload</CardTitle>
           <CardDescription>
-            Assigned referrals and final decisions
+            Open cases, pending referrals and final decisions
           </CardDescription>
         </CardHeader>
         <CardContent>
           {data.reviewers.length ? (
-            data.reviewers.map((r, i) => (
-              <div key={i} className="flex flex-col gap-1">
-                <span className="font-medium wrap-anywhere">{r.name}</span>
-                <span className="text-muted-foreground tabular-nums">
-                  {r.pending} pending · {r.decisions} decided
-                </span>
-              </div>
-            ))
+            <div className="flex flex-col gap-4">
+              {data.reviewers.map((r, i) => (
+                <div key={i} className="flex flex-col gap-1">
+                  <span className="font-medium wrap-anywhere">{r.name}</span>
+                  <span className="text-muted-foreground tabular-nums">
+                    {r.owned} open · {r.pending} referred · {r.decisions}{" "}
+                    decided
+                  </span>
+                </div>
+              ))}
+            </div>
           ) : (
-            <p>No referrals or decisions yet.</p>
+            <p>No cases yet.</p>
           )}
         </CardContent>
-        <CardFooter className="mt-auto border-t">
+        <CardFooter className="mt-auto flex-wrap gap-x-4 border-t">
+          <Button
+            variant="link"
+            size="sm"
+            className="px-0"
+            onClick={() => select("unassigned")}
+          >
+            Unassigned ({data.unassigned})
+            <ArrowUpRight data-icon="inline-end" />
+          </Button>
           <Button
             variant="link"
             size="sm"
@@ -435,6 +448,7 @@ function Breakdown({
 }
 
 type Props = {
+  mode: "operations" | "mine" | "alerts"
   children: ReactNode
   open: (record: Imported) => void
   workflows: () => void
@@ -443,12 +457,15 @@ type Props = {
 const totals = ["all", "held", "ready", "refer"] as const
 
 export default function OperationsDashboard({
+  mode,
   children,
   open,
   workflows,
   reviewing,
 }: Props) {
-  const [filter, setFilter] = useState<CaseFilter>("all")
+  const [filter, setFilter] = useState<CaseFilter>(
+    mode === "operations" ? "all" : mode
+  )
   const [page, setPage] = useState(0)
   const [refresh, setRefresh] = useState(0)
   const [snapshot, setSnapshot] = useState<{
@@ -530,10 +547,16 @@ export default function OperationsDashboard({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-2">
           <h1 className="font-heading text-[1.625rem] leading-tight font-semibold tracking-tight sm:text-[1.875rem]">
-            Underwriting operations
+            {mode === "operations"
+              ? "Underwriting operations"
+              : caseFilters[mode]}
           </h1>
           <p className="text-sm text-muted-foreground">
-            All submissions · Synthetic pilot data
+            {mode === "operations"
+              ? "All submissions · Synthetic pilot data"
+              : mode === "mine"
+                ? "Open cases and pending referrals assigned to your signed-in account."
+                : "Your assignments, inactive owners and loss reports expiring within seven days or already expired."}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -571,29 +594,33 @@ export default function OperationsDashboard({
       {!data && loading && <p role="status">Loading operations…</p>}
       {data && snapshot && (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
-            {totals.map((key) => (
-              <Button
-                key={key}
-                variant="outline"
-                className="h-auto min-w-0 flex-col items-stretch gap-3 p-4 sm:p-5"
-                onClick={() => choose(key)}
-              >
-                <span className="flex items-start justify-between gap-1 text-left text-sm whitespace-normal text-muted-foreground">
-                  {caseFilters[key]}
-                  <ArrowUpRight data-icon="inline-end" />
-                </span>
-                <span className="mt-auto text-left font-heading text-3xl leading-none font-semibold tracking-tight tabular-nums">
-                  {key === "all" ? data.total : data[key]}
-                </span>
-              </Button>
-            ))}
-          </div>
-          <div className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_1fr]">
-            <Activity days={data.days} />
-            <Decisions data={data} select={choose} />
-          </div>
-          <Breakdown data={data} select={choose} workflows={workflows} />
+          {mode === "operations" && (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
+                {totals.map((key) => (
+                  <Button
+                    key={key}
+                    variant="outline"
+                    className="h-auto min-w-0 flex-col items-stretch gap-3 p-4 sm:p-5"
+                    onClick={() => choose(key)}
+                  >
+                    <span className="flex items-start justify-between gap-1 text-left text-sm whitespace-normal text-muted-foreground">
+                      {caseFilters[key]}
+                      <ArrowUpRight data-icon="inline-end" />
+                    </span>
+                    <span className="mt-auto text-left font-heading text-3xl leading-none font-semibold tracking-tight tabular-nums">
+                      {key === "all" ? data.total : data[key]}
+                    </span>
+                  </Button>
+                ))}
+              </div>
+              <div className="grid min-w-0 gap-4 xl:grid-cols-[1.45fr_1fr]">
+                <Activity days={data.days} />
+                <Decisions data={data} select={choose} />
+              </div>
+              <Breakdown data={data} select={choose} workflows={workflows} />
+            </>
+          )}
           <section
             ref={list}
             tabIndex={-1}
@@ -602,23 +629,34 @@ export default function OperationsDashboard({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-heading text-xl font-semibold tracking-tight">
-                Submissions
+                {mode === "operations"
+                  ? "Submissions"
+                  : "Submissions (" + data.matches + ")"}
               </h2>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => choose("expired")}
-                >
-                  Expired loss reports ({data.expired})
-                </Button>
-                <Choice
-                  label="Case group"
-                  value={snapshot.filter}
-                  options={caseFilters}
-                  onChange={choose}
-                />
-              </div>
+              {mode === "operations" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => choose("expiring")}
+                  >
+                    Expiring soon ({data.expiring})
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => choose("expired")}
+                  >
+                    Expired loss reports ({data.expired})
+                  </Button>
+                  <Choice
+                    label="Case group"
+                    value={snapshot.filter}
+                    options={caseFilters}
+                    onChange={choose}
+                  />
+                </div>
+              )}
             </div>
             {caseError && (
               <Alert variant="attention">
@@ -639,7 +677,11 @@ export default function OperationsDashboard({
                 </p>
               ) : !data.matches ? (
                 <p className="p-6 text-sm" role="status">
-                  No matching submissions.
+                  {mode === "mine"
+                    ? "No cases assigned to you. Only underwriting staff can own cases."
+                    : mode === "alerts"
+                      ? "No current notifications."
+                      : "No matching submissions."}
                 </p>
               ) : (
                 <Table aria-label="Operations submissions">
@@ -664,26 +706,25 @@ export default function OperationsDashboard({
                   </TableHeader>
                   <TableBody>
                     {data.cases.map((row) => {
+                      const warning = reportNotice(row.remaining)
                       const reason =
                         snapshot.filter === "referred" ? row.reason : null
                       const detail =
                         reason ||
-                        (row.expired
-                          ? "Loss report expired"
-                          : row.conflict
-                            ? "Property value conflict"
-                            : (row.reviewer ??
-                              (row.stage === "refer"
-                                ? "Unassigned"
-                                : row.stage === "held"
-                                  ? "Check evidence"
-                                  : row.exception
-                                    ? "Referral required"
-                                    : row.authority === "cuo"
-                                      ? "Chief underwriter"
-                                      : row.authority === "senior"
-                                        ? "Senior underwriter"
-                                        : "Underwriter")))
+                        (row.conflict
+                          ? "Property value conflict"
+                          : (row.reviewer ??
+                            (row.stage === "refer"
+                              ? "Unassigned"
+                              : row.stage === "held"
+                                ? "Check evidence"
+                                : row.exception
+                                  ? "Referral required"
+                                  : row.authority === "cuo"
+                                    ? "Chief underwriter"
+                                    : row.authority === "senior"
+                                      ? "Senior underwriter"
+                                      : "Underwriter")))
                       const status = (
                         <Badge
                           variant={
@@ -706,6 +747,26 @@ export default function OperationsDashboard({
                                 {row.id} · {row.reference || "No reference"} ·
                                 Rev {row.revision}
                               </span>
+                              {(row.stage === "ready" ||
+                                row.stage === "held" ||
+                                row.personal) && (
+                                <span className="text-xs text-muted-foreground">
+                                  {row.personal
+                                    ? "Assigned to you"
+                                    : row.inactive
+                                      ? "Inactive owner · Reassign"
+                                      : (row.owner ?? "Unassigned")}
+                                  {row.personal && row.assigned
+                                    ? " · " +
+                                      new Date(
+                                        row.assigned
+                                      ).toLocaleDateString()
+                                    : null}
+                                </span>
+                              )}
+                              {warning && (
+                                <Badge variant="attention">{warning}</Badge>
+                              )}
                               <span className="sm:hidden">{status}</span>
                               <span className="text-xs text-muted-foreground lg:hidden">
                                 {detail}

@@ -1,8 +1,11 @@
 "use client"
 
+import { ownerLabel } from "@/lib/ownership"
 import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
 import {
+  Bell,
+  ListChecks,
   ChartNoAxesCombined,
   Workflow,
   CircleAlert,
@@ -222,6 +225,12 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
               expired={file.expired}
             />
           )
+          const owner = file.imported?.remote
+            ? ownerLabel(
+                file.imported.remote.assignments?.at(-1),
+                file.decision
+              )
+            : null
           const action = reviewerName(file.decision) ?? file.action
           const received =
             file.decision || file.imported?.remote
@@ -249,6 +258,11 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                     {file.id} · {docs} files
                     <span className="xl:hidden"> · {file.coverage}</span>
                   </span>
+                  {owner && (
+                    <span className="text-xs text-muted-foreground">
+                      {owner}
+                    </span>
+                  )}
                   <span className="text-xs text-muted-foreground md:hidden">
                     {broker} · {file.effectiveDate || "Start unknown"}
                   </span>
@@ -398,7 +412,8 @@ export function Inbox({
       rows: decided,
     },
   ]
-  const operations = !!staff && tab === "operations"
+  const panel = tab === "mine" || tab === "alerts" ? tab : "operations"
+  const operations = !!staff && tab === panel
   const monitoring = !!staff && tab === "workflows"
   const navigation = staff
     ? [
@@ -408,7 +423,9 @@ export function Inbox({
           icon: ChartNoAxesCombined,
           rows: [],
         },
+        { id: "mine", name: "My cases", icon: ListChecks, rows: [] },
         ...groups,
+        { id: "alerts", name: "Notifications", icon: Bell, rows: [] },
         { id: "workflows", name: "Workflows", icon: Workflow, rows: [] },
       ]
     : groups
@@ -428,6 +445,12 @@ export function Inbox({
         row.action,
         row.decision ? decisionLabels[outcome(row.decision)!.action] : "",
         reviewerName(row.decision) ?? "",
+        row.imported?.remote
+          ? (ownerLabel(
+              row.imported.remote.assignments?.at(-1),
+              row.decision
+            ) ?? "")
+          : "",
         row.decision?.actor ?? "",
         row.coverage,
         row.imported?.reference ?? "",
@@ -469,7 +492,7 @@ export function Inbox({
               <DropdownMenuRadioItem value={id} key={id} closeOnClick>
                 <Icon />
                 {name}
-                {id !== "workflows" && id !== "operations" && (
+                {groups.some((group) => group.id === id) && (
                   <span className="ml-auto text-xs tabular-nums">
                     {rows.length}
                   </span>
@@ -514,7 +537,7 @@ export function Inbox({
               <TabsTrigger value={id} key={id} aria-label={name}>
                 <Icon />
                 {id === "all" && staff ? "Open cases" : name}
-                {id !== "workflows" && id !== "operations" && (
+                {groups.some((group) => group.id === id) && (
                   <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                     {rows.length}
                   </span>
@@ -524,8 +547,9 @@ export function Inbox({
           </TabsList>
         </aside>
         {operations ? (
-          <TabsContent value="operations" className="min-w-0">
+          <TabsContent key={panel} value={panel} className="min-w-0">
             <OperationsDashboard
+              mode={panel}
               open={showRecord}
               reviewing={!!current}
               workflows={() => selectGroup("workflows")}
