@@ -79,7 +79,8 @@ export const ownerEventsSQL = `select e.id,e.detail,e.occurred_at from tarnfield
  where v.submission_id=r.submission_id and e.event='case_assigned'`
 
 // Independently cap open work, unresolved referrals and final outcomes.
-const inboxSQL = `with queue as (
+export function inboxQuery(byReview = false) {
+  return `with queue as (
  select s.id,r.id as review_id,d.review_id as decision_id,
  row_number() over (partition by case when d.review_id is null then 'open'
    when d.action='refer' and resolution.at is null then 'pending' else 'closed' end
@@ -90,9 +91,9 @@ const inboxSQL = `with queue as (
  left join tarnfield.decisions d on d.review_id=${decisionReviewSQL}
  left join lateral (select occurred_at as at from tarnfield.audit_events
    where review_id=d.review_id and event='referral_resolved' order by id desc limit 1) resolution on d.action='refer'
- where ($1::uuid is null or s.id=$1)
+ where ${byReview ? "r.id=$1" : "($1::uuid is null or s.id=$1)"}
 )
-select s.number,s.received_at,a.name as author,
+select s.id as submission_id,s.number,s.received_at,a.name as author,
  (select coalesce(jsonb_agg(o.detail || jsonb_build_object(
    'id',o.id::text,'at',o.occurred_at,'available',coalesce(person.active and person.role in ('underwriter','senior','cuo'),false))
    order by o.id),'[]'::jsonb)
@@ -126,8 +127,9 @@ select s.number,s.received_at,a.name as author,
  left join tarnfield.staff reviewer on reviewer.id=d.actor_id
  where q.position<=200
  order by d.decided_at desc nulls first,s.received_at,s.number`
+}
 export async function listInbox(submissionId?: string) {
-  const rows = await database().query(inboxSQL, [submissionId ?? null])
+  const rows = await database().query(inboxQuery(), [submissionId ?? null])
   return rows.map((row) => ({
     id: "IN-" + row.number,
     receivedAt: new Date(row.received_at).toISOString(),

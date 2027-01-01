@@ -1,3 +1,4 @@
+import { caseReport, submissionCSV, decisionCSV } from "@/lib/server/reports"
 import { after, NextRequest, NextResponse } from "next/server"
 import { touch } from "@/lib/server/worker-signal"
 import { caseOwners, saveOwner } from "@/lib/server/ownership"
@@ -117,6 +118,28 @@ export async function POST(req: NextRequest) {
           maxAge: 28800,
         })
       return res
+    }
+    if (op === "case-report")
+      return json(
+        await caseReport((await req.json().catch(() => null))?.reviewId)
+      )
+    if (op === "submissions-csv" || op === "decisions-csv") {
+      const body =
+        op === "submissions-csv"
+          ? await submissionCSV(
+              req.nextUrl.searchParams.get("filter") ?? "all",
+              staff.id
+            )
+          : await decisionCSV()
+      return new NextResponse(body, {
+        headers: {
+          ...headers,
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition":
+            'attachment; filename="tarnfield-' + op.split("-")[0] + '.csv"',
+          "X-Content-Type-Options": "nosniff",
+        },
+      })
     }
     if (op === "case-assign") {
       if (staff.role === "compliance")

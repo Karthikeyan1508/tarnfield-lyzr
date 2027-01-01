@@ -264,3 +264,24 @@ export async function documentRead(
   )
   return response.json()
 }
+
+export async function loadReport(
+  reviewId: string
+): Promise<import("./report").CaseReport> {
+  return (await request("case-report", JSON.stringify({ reviewId }))).json()
+}
+export async function downloadCSV(
+  kind: "submissions" | "decisions",
+  filter: CaseFilter
+) {
+  const res = await request(kind + "-csv&filter=" + encodeURIComponent(filter))
+  const url = URL.createObjectURL(await res.blob())
+  const link = document.createElement("a")
+  link.href = url
+  link.download =
+    kind === "decisions"
+      ? "tarnfield-decisions.csv"
+      : "tarnfield-" + filter + ".csv"
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(url), 30000)
+}

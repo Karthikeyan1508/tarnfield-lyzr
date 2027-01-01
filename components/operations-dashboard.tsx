@@ -1,5 +1,6 @@
 "use client"
 
+import { ExportMenu } from "@/components/export-menu"
 import { reportNotice } from "@/lib/ownership"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import {
@@ -561,6 +562,7 @@ export default function OperationsDashboard({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {children}
+          {data && <ExportMenu filter={filter} disabled={loading || !!error} />}
           {data && (
             <span className="order-last w-full text-xs text-muted-foreground sm:order-none sm:w-auto">
               Updated {new Date(data.observed).toLocaleTimeString()}

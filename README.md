@@ -204,6 +204,12 @@ Run `node --test tests/operations.test.mjs tests/decision.test.mjs` for isolated
 4. Each change appends a reason, actor, time, target and revision to History. A submission lock checks the current revision and prior assignment, including releases. A correction carries ownership forward. A decision ends open ownership. A referral uses its own independent assignment process. A final decision removes the submission from active work.
 5. The warning window starts seven days before the last valid loss report day. Day 90 is still valid in Eastern time. These reminders do not establish a review SLA. No general overdue date is calculated without an approved deadline.
 
+## Phase 5.2 · Reports and exports
+
+- Open **View report** on a shared review, check the revision, then **Print or save PDF**. Use the browser's Save as PDF destination for a file. The report uses a fresh authenticated snapshot and rejects superseded evidence. The print view includes the recorded finding, original and reconciled figures, source locations, latest saved brief for that revision when available, evidence changes, approved text, case handoffs, decisions, referrals and AI events. Correspondence remains unsent.
+- Use **Export CSV** under Operations, My cases or Notifications. **Cases** exports the current filter across pages. **Decision history** includes the original decisions, referral assignments and resolutions for all submissions. Each export reads fresh data. Dates use UTC. CSV quoting preserves embedded line breaks and quotation marks. Formula-like text is prefixed with an apostrophe. Above 5,000 rows the export stops with a message instead of silently truncating the file.
+- Active staff including compliance can export the same synthetic pilot data they can review. Keep downloads private. Reports are snapshots for internal review. They do not initiate a workflow, deliver messages, issue policies or replace the original evidence.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.

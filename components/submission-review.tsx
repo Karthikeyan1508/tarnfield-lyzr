@@ -530,7 +530,23 @@ export function SubmissionReview({
           <span className="text-sm font-medium tabular-nums">{file.id}</span>
           <CaseStatus held={file.held} decision={decision} expired={expired} />
           {remote && (
-            <Badge variant="outline">Revision {remote.revision}</Badge>
+            <>
+              <Badge variant="outline">Revision {remote.revision}</Badge>
+              <Button
+                size="sm"
+                variant="outline"
+                nativeButton={false}
+                render={
+                  <a
+                    href={"/report#" + remote.reviewId}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  />
+                }
+              >
+                View report
+              </Button>
+            </>
           )}
         </div>
       </SheetHeader>

@@ -15,6 +15,9 @@ const operations = new Set([
   "superflow-status",
   "superflow-history",
   "operations",
+  "case-report",
+  "submissions-csv",
+  "decisions-csv",
   "workflow-monitor",
   "workflow-case",
   "document-status",
@@ -54,13 +57,14 @@ try {
   server.listen(0, "127.0.0.1")
   await once(server, "listening")
   const origin = "http://127.0.0.1:" + server.address().port
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     reducedMotion: "reduce",
     serviceWorkers: "block",
   })
+  const page = await context.newPage()
   page.setDefaultTimeout(22000)
   page.on("pageerror", () => problems.push("browser error"))
-  await page.route("**/*", (route) => {
+  await context.route("**/*", (route) => {
     const url = new URL(route.request().url())
     if (url.origin !== origin) return route.abort()
     const stub = fixtures.get(url.searchParams.get("op"))
@@ -121,6 +125,30 @@ try {
       page.getByRole("button", { name: new RegExp("^Review IN-" + n + " ") })
     await table.waitFor()
     await review(1).waitFor()
+    if (width === 1440) {
+      for (const [label, patterns] of [
+        [
+          "Cases · All submissions",
+          ["Birchway Office Supply", "Cedar Books LLC"],
+        ],
+        [
+          "Decision history · All cases",
+          ["referral_assigned", "referral_resolved"],
+        ],
+      ]) {
+        step = "CSV " + label
+        await page.getByRole("button", { name: "Export CSV" }).click()
+        const pending = page.waitForEvent("download")
+        await page.getByRole("menuitem", { name: label }).click()
+        const download = await pending
+        const stream = await download.createReadStream()
+        let body = ""
+        for await (const chunk of stream) body += chunk
+        for (const match of patterns) assert.ok(body.includes(match))
+        await download.delete()
+      }
+      console.log("PASS filtered submissions and decision history downloads")
+    }
     await review(2).waitFor()
     await page.evaluate(() => document.fonts.ready)
     const screenshot = async (suffix) => {
@@ -196,6 +224,45 @@ try {
         .first()
         .waitFor()
       assert.equal(await tab("Review").getAttribute("aria-selected"), "true")
+      step = "report " + id + " " + width
+      const href = await page
+        .getByText("View report", { exact: true })
+        .getAttribute("href")
+      assert.match(href, /^\/report#[0-9a-f-]+$/)
+      step = "report content " + id + " " + width
+      const popup = context.waitForEvent("page")
+      await page.getByText("View report", { exact: true }).click()
+      const report = await popup
+      report.setDefaultTimeout(20000)
+      report.on("pageerror", () => problems.push("report page error"))
+      await report.setViewportSize({ width, height: 850 })
+      await report.waitForURL(origin + href)
+      await report
+        .getByRole("heading", {
+          name: id === 1 ? "Birchway Office Supply" : "Cedar Books LLC",
+        })
+        .waitFor()
+      await report.getByText("Current evidence", { exact: true }).waitFor()
+      assert.ok(
+        await report.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth
+        )
+      )
+      if (width === 1440 && process.env.TARNFIELD_SHOTS) {
+        await report.emulateMedia({ media: "print" })
+        await report.evaluate(() => document.fonts.ready)
+        await report.pdf({
+          path: join(process.env.TARNFIELD_SHOTS, "case-" + id + ".pdf"),
+          format: "Letter",
+          margin: {
+            top: "0.55in",
+            bottom: "0.55in",
+            left: "0.6in",
+            right: "0.6in",
+          },
+        })
+      }
+      await report.close()
       step = "assignment preview " + id + " " + width
       await page
         .getByRole("button", { name: "Assign case", exact: true })
@@ -212,6 +279,7 @@ try {
       await page.getByRole("menuitemradio").first().waitFor({ state: "hidden" })
       if (process.env.TARNFIELD_SHOTS)
         await page.screenshot({
+          animations: "disabled",
           path: join(
             process.env.TARNFIELD_SHOTS,
             "assignment-" + id + "-" + width + ".png"

@@ -656,3 +656,82 @@ test("loss report warnings use Eastern calendar dates and disappear when decided
   }
   assert.equal(reportNotice(null), null)
 })
+
+test("reports and CSV are authenticated and projection excludes private identifiers", async () => {
+  for (const op of ["case-report", "submissions-csv", "decisions-csv"])
+    assert.equal((await post(null, {}, op)).status, 401)
+  assert.equal((await post("assistant", birch, "case-report")).status, 422)
+  assert.equal(
+    (await post("assistant", { reviewId: "bad" }, "case-report")).status,
+    422
+  )
+  const records = await listInbox()
+  const corrected = records.find((r) => r.remote.revision === 2)
+  for (const record of [
+    corrected,
+    records.find((r) => r.remote.reviewId === cedar.reviewId),
+    records.find((r) => r.remote.decision?.events.length),
+  ]) {
+    const res = await post(
+      "compliance",
+      { reviewId: record.remote.reviewId },
+      "case-report"
+    )
+    assert.equal(res.status, 200)
+    assert.match(res.headers.get("cache-control"), /no-store/)
+    const report = await res.json(),
+      body = JSON.stringify(report)
+    assert.equal(report.id, record.id)
+    assert.ok(
+      report.sections.some((s) => s.title === "Human decisions and referrals")
+    )
+    for (const hidden of [
+      record.remote.reviewId,
+      record.packet.fingerprint,
+      people.assistant.key,
+      people.senior.id,
+      ...Object.values(record.remote.docs ?? {}),
+    ])
+      assert.ok(!body.includes(hidden))
+    if (record === corrected) {
+      assert.match(body, /Quote recorded/)
+      assert.match(body, /Case handoffs/)
+      assert.match(body, /Revision 2/)
+    }
+    if (record.remote.reviewId === cedar.reviewId) {
+      assert.match(body, /Latest saved AI brief/)
+      assert.match(body, /Synthetic decline rationale/)
+      assert.match(body, /0 reported claims/)
+    }
+    if (record.remote.decision.events.length) assert.match(body, /Resolved ·/)
+  }
+  const history = await post("compliance", {}, "decisions-csv")
+  assert.equal(history.status, 200)
+  assert.match(history.headers.get("content-type"), /text\/csv/)
+  const content = await history.text()
+  assert.match(content, /referral_assigned/)
+  assert.match(content, /referral_resolved/)
+  assert.match(content, /Synthetic decline rationale/)
+  assert.ok(!content.includes(people.senior.id))
+  const exported = await post("assistant", {}, "submissions-csv&filter=all")
+  const all = await exported.text()
+  assert.match(all, /Birchway Office Supply/)
+  assert.match(all, /Cedar Books LLC/)
+  assert.equal(all.trim().split("\r\n").length, records.length + 1)
+  const mine = await post(
+    "assistant",
+    {},
+    "submissions-csv&filter=mine&staffId=" + people.underwriter.id
+  )
+  assert.equal((await mine.text()).trim().split("\r\n").length, 1)
+  assert.equal(
+    (await post("assistant", {}, "submissions-csv&filter=unknown")).status,
+    422
+  )
+  const { csv } = await import("../lib/server/reports.ts")
+  assert.equal(
+    csv([["=1+1", "  @x", 'a"b,c', "\n-123"]]),
+    '\uFEFF"\'=1+1","\'  @x","a""b,c","\'\n-123"\r\n'
+  )
+  assert.throws(() => csv(Array(5002).fill([])), /5,000/)
+})

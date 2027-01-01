@@ -13,7 +13,8 @@ import { caseFilters, pageSize, type Operations } from "../operations.ts"
 export async function operations(
   filter = "all",
   page = 0,
-  staffId: string | null = null
+  staffId: string | null = null,
+  limit = pageSize
 ): Promise<Operations> {
   if (
     !Object.hasOwn(caseFilters, filter) ||
@@ -133,7 +134,7 @@ export async function operations(
     'matches',(select count(*) from matching),
     'cases',coalesce((select json_agg(listed) from listed),'[]')
   ) as snapshot from workload`,
-    [filter, pageSize, page * pageSize, staffId]
+    [filter, limit, page * limit, staffId]
   )
   return row.snapshot
 }
