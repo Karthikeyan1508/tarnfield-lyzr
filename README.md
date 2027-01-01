@@ -235,6 +235,13 @@ Optional local pickup uses the existing assistant key. Run `npm run mail:pickup`
 
 Run `node --test tests/mail.test.mjs` for isolated import, evidence, approval, duplicate and restart checks.
 
+## Phase 7 · Reading evidence
+
+- **New submission → Read documents** offers **Read scan with OCR** for unreadable or unfamiliar PDF layouts. English recognition runs in the browser on up to five pages per file. Compare the unverified text to the original. Closing the dialog discards it. It never changes saved fields, clears a hold or supplies an agent citation. Request a searchable corrected source for verification. Build and development scripts stage the worker and language data from installed dependencies.
+- First-page text extraction accepts common alternative labels, such as Named insured, Annual sales, Total insured value and Claim count. Application and loss report labels use the same rules for evidence extraction and Agent 1 citations. Conflicting repeated values and multiple references block import.
+- A single workbook may split locations across numbered sheets such as Locations 1 and Locations 2. Use the same applicant and reference on each sheet, unique site IDs in C, buildings in D and contents in E. Each subtotal is checked independently. The review cites all ranges. Agent 1 cannot use a partial subtotal as a printed grand total. Keep replacement schedules in one workbook.
+- Run `node --test tests/layout.test.mjs` for aliases, citations, split schedules and conflicting facts. After `npm run build`, run `npm run test:ocr` in an environment with Chrome. It renders synthetic image-only PDFs and blocks external requests.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.
@@ -295,8 +302,8 @@ These steps describe the separate sample mode. Use synthetic data only. The new 
 ### Supported layouts and boundaries
 
 - PDF applications use the labels in the included template, such as Legal name, Primary operations, Requested coverage and Total property value. Loss reports use Loss history, Lines covered, Observation period, Report issued and Reported claims. Only page 1 is parsed. Extra pages, unrecognized PDFs and scans require manual review. Encrypted and unreadable files may be rejected.
-- XLSX schedules use a Locations sheet with the applicant and reference above the header, locations in column B, building and contents values in D and E, and a Total property value row. No formulas or macros are executed. Currency amounts use whole US dollars. TXT files are plain broker notes.
-- This is deterministic template parsing. OCR remains future work. Corrected evidence is available for shared cases. The optional Lyzr integration is available in the shared inbox. The sample reply feature belongs to the original Atlas and Harbor examples only.
+- XLSX schedules use one or more Locations sheets with the applicant and reference above the header, locations in column B, building and contents values in D and E, and a Total property value row. No formulas or macros are executed. Currency amounts use whole US dollars. TXT files are plain broker notes.
+- This is deterministic template parsing. On-device OCR is available for manual review. Corrected evidence is available for shared cases. The optional Lyzr integration is available in the shared inbox. The sample reply feature belongs to the original Atlas and Harbor examples only.
 
 ## Walk through a real review problem
 

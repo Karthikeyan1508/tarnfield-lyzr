@@ -88,7 +88,10 @@ async function request(op: string, body?: BodyInit) {
     )
       window.dispatchEvent(new Event("tarnfield-session-ended"))
     throw new WorkspaceRequestError(
-      failure.error || "Cannot reach the shared inbox.",
+      failure.error ||
+        (res.status === 403
+          ? "Your account cannot perform this action. Check your current view."
+          : "Cannot reach the shared inbox."),
       res.status
     )
   }

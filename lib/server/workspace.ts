@@ -177,7 +177,7 @@ export function citations(doc: Attachment, packet: Packet) {
       value: packet[field],
       locator:
         field === "states"
-          ? doc.source.replace(/D(\d+):E/, "B$1:B")
+          ? doc.source.replace(/D(\d+):E/g, "B$1:B")
           : doc.kind === "note"
             ? "From header"
             : doc.source,

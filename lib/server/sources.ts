@@ -1,3 +1,4 @@
+import { printedValue, locationSheet } from "../intake/layout.ts"
 import { extractText } from "unpdf"
 import type { Field } from "../agents/document.ts"
 import { amount, readWorkbook } from "../intake/reader.ts"
@@ -23,8 +24,7 @@ const pdfLabels: [Field, string][] = [
 export function citedValue(source: Source) {
   if (source.field === "schedule_tiv_usd") return source.text
   const label = pdfLabels.find(([field]) => field === source.field)?.[1]
-  if (label && source.text.startsWith(label + " "))
-    return source.text.slice(label.length + 1)
+  if (label) return printedValue(source.text, label)
 }
 
 function printedTotalRow(data: unknown[][]) {
@@ -97,7 +97,9 @@ export async function readSources(files: File[]) {
       }
       size += text.length
       if (doc.format === "pdf")
-        field = pdfLabels.find(([, label]) => text.startsWith(label + " "))?.[0]
+        field = pdfLabels.find(
+          ([, label]) => printedValue(text, label) !== undefined
+        )?.[0]
       doc.sources.push({
         id: id + "." + (cellId ?? doc.sources.length + 1),
         field,
@@ -120,7 +122,9 @@ export async function readSources(files: File[]) {
       const sheets = await readWorkbook(bytes)
       for (const [index, sheet] of sheets.entries()) {
         const total =
-          sheet.sheet === "Locations" ? printedTotalRow(sheet.data) : undefined
+          sheets.length === 1 && locationSheet(sheet.sheet)
+            ? printedTotalRow(sheet.data)
+            : undefined
         for (const [row, cells] of sheet.data.entries()) {
           for (const [col, value] of cells.entries()) {
             if (value == null) continue

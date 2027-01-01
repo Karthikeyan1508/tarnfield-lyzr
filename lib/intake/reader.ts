@@ -1,3 +1,4 @@
+import { printedValue, locationSheet } from "./layout.ts"
 import { extractText } from "unpdf"
 import readExcelFile from "read-excel-file/universal-single-thread"
 import { unzipSync } from "fflate"
@@ -63,53 +64,110 @@ export async function readWorkbook(bytes: Uint8Array) {
 
 async function readSchedule(bytes: Uint8Array) {
   const sheets = await readWorkbook(bytes)
-  const sheet = sheets.find((s) => s.sheet === "Locations")
-  if (!sheet) return
-  const data = sheet.data
-  const header = data.findIndex(
-    (row) =>
-      row[1] === "Location" && row[3] === "Buildings" && row[4] === "Contents"
-  )
-  const end = data.findIndex((row) => row[1] === "Total property value")
-  if (header < 1 || end <= header + 1) return
-  const rows = data.slice(header + 1, end)
-  let sum = 0
+  const tables = sheets.filter((s) => locationSheet(s.sheet))
+  if (!tables.length) return
   const issues: string[] = []
-  for (const [index, row] of rows.entries()) {
-    const building = amount(String(row[3])),
-      contents = amount(String(row[4]))
+  const ranges: string[] = []
+  const states: string[] = []
+  const seen = new Set<string>()
+  let name = "",
+    reference = "",
+    sum = 0
+  for (const { data, sheet } of tables) {
+    const headers = data.flatMap((row, i) =>
+      row[1] === "Location" && row[3] === "Buildings" && row[4] === "Contents"
+        ? [i]
+        : []
+    )
+    const totals = data.flatMap((row, i) =>
+      row[1] === "Total property value" ? [i] : []
+    )
+    const [header] = headers,
+      [end] = totals
     if (
-      !row[1] ||
-      building === null ||
-      contents === null ||
-      !Number.isSafeInteger(sum + building + contents)
+      headers.length !== 1 ||
+      totals.length !== 1 ||
+      header < 1 ||
+      end <= header + 1
+    )
+      return
+    const applicant = String(data[header - 1][1] ?? "").trim()
+    const ref = String(data[header - 1][2] ?? "")
+      .trim()
+      .toUpperCase()
+    if (
+      tables.length > 1 &&
+      (!applicant ||
+        !ref ||
+        (name && name.toLowerCase() !== applicant.toLowerCase()) ||
+        (reference && reference !== ref))
     )
       throw new IntakeError(
-        "Check the location and building and contents amounts on row " +
-          (header + index + 2) +
+        "Every Locations sheet must identify the same applicant and reference."
+      )
+    name = applicant
+    reference = ref
+    let subtotal = 0
+    for (let i = header + 1; i < end; i++) {
+      const row = data[i],
+        building = amount(String(row[3])),
+        contents = amount(String(row[4]))
+      const id = String(row[2] ?? "")
+        .trim()
+        .toUpperCase()
+      if (
+        !row[1] ||
+        building === null ||
+        contents === null ||
+        !Number.isSafeInteger(sum + building + contents)
+      )
+        throw new IntakeError(
+          "Check the location and building and contents amounts on " +
+            sheet +
+            " row " +
+            (i + 1) +
+            "."
+        )
+      if (
+        (tables.length > 1 && (!id || data[header][2] !== "Site ID")) ||
+        (id && seen.has(id))
+      )
+        throw new IntakeError(
+          "Use a unique Site ID for each scheduled location. Check " +
+            sheet +
+            " row " +
+            (i + 1) +
+            "."
+        )
+      seen.add(id)
+      sum += building + contents
+      subtotal += building + contents
+      states.push(String(row[1]).match(/,\s*([A-Z]{2})$/)?.[1] ?? "")
+      if (row[5] != null && amount(String(row[5])) !== building + contents)
+        issues.push(sheet + " row " + (i + 1) + " has a conflicting total.")
+    }
+    if (data[end][5] != null && amount(String(data[end][5])) !== subtotal)
+      issues.push(
+        "The workbook total differs from the sum of the locations. Check " +
+          sheet +
           "."
       )
-    sum += building + contents
-    if (row[5] !== null && amount(String(row[5])) !== building + contents)
-      issues.push(
-        "Schedule row " + (header + index + 2) + " has a conflicting total."
-      )
+    if (
+      data.slice(end + 1).some((row) => row.slice(1, 6).some((v) => v != null))
+    )
+      issues.push("Check additional rows below the total on " + sheet + ".")
+    ranges.push(sheet + "!D" + (header + 2) + ":E" + end)
   }
-  const printed = data[end][5]
-  if (printed !== null && amount(String(printed)) !== sum)
-    issues.push("The workbook total differs from the sum of the locations.")
-  if (sheets.length > 1)
+  if (tables.length !== sheets.length)
     issues.push("Check the additional worksheets manually.")
   return {
-    name: String(data[header - 1][1] ?? ""),
-    reference: String(data[header - 1][2] ?? ""),
+    name,
+    reference,
     value: sum,
-    source: "Locations!D" + (header + 2) + ":E" + end,
+    source: ranges.join(" · "),
     issues,
-    states: rows.map(
-      (row) => String(row[1]).match(/,\s*([A-Z]{2})$/)?.[1] ?? ""
-    ),
-    locations: rows.length,
+    states,
+    locations: states.length,
   }
 }
 
@@ -223,22 +281,45 @@ export async function readPacket(
         .split(/\r?\n/)
         .map((s) => s.trim().replace(/\s+/g, " "))
         .filter(Boolean)
-      const get = (label: string) =>
-        lines
-          .find((line) => line.startsWith(label + " "))
-          ?.slice(label.length + 1)
-          .trim() ?? ""
-      const ref = lines[0]?.match(/\bTF-\d+\b/i)?.[0] ?? ""
+      const get = (label: string) => {
+        const values = lines
+          .map((line) => printedValue(line, label))
+          .filter((v): v is string => v !== undefined)
+        if (new Set(values).size > 1)
+          throw new IntakeError(
+            "Conflicting " +
+              label +
+              " entries in " +
+              file.name +
+              ". Request a corrected copy."
+          )
+        return values[0] ?? ""
+      }
+      const references = new Set(
+        lines.flatMap((line) => line.toUpperCase().match(/\bTF-\d+\b/g) ?? [])
+      )
+      if (references.size > 1)
+        throw new IntakeError(
+          "Multiple submission IDs in " + file.name + ". Keep only one case."
+        )
+      const ref = [...references][0] ?? ""
+      const lossHeading = lines.findIndex((s) =>
+        /^(loss history|loss runs|claims history)$/i.test(s)
+      )
+      const application =
+        lines.includes("Commercial insurance application") ||
+        (get("Legal name") && get("Requested coverage"))
+      if (application && lossHeading >= 0)
+        throw new IntakeError(
+          "Separate the application and loss report before importing."
+        )
       if (totalPages > 1)
         packet.issues.push(
           "Only page 1 of " +
             file.name +
             " was checked. Review additional pages."
         )
-      if (
-        lines.includes("Commercial insurance application") ||
-        (get("Legal name") && get("Requested coverage"))
-      ) {
+      if (application) {
         add("application", "Insurance application", "Page 1")
         packet.name = get("Legal name")
         identify(packet.name, ref)
@@ -256,9 +337,9 @@ export async function readPacket(
           packet.issues.push("Confirm the effective date.")
         if (packet.revenueUSD === null)
           packet.issues.push("Confirm annual revenue.")
-      } else if (lines.includes("Loss history")) {
+      } else if (lossHeading >= 0) {
         add("loss", "Loss history", "Page 1")
-        const name = lines[lines.indexOf("Loss history") + 1] ?? ""
+        const name = get("Legal name") || (lines[lossHeading + 1] ?? "")
         identify(name, ref)
         if (!name) packet.issues.push("Check the name on the loss report.")
         lossCoverage = coverage(get("Lines covered"))

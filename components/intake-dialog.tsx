@@ -28,6 +28,7 @@ import {
 } from "@/components/ui/dialog"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { ScanReview } from "@/components/scan-review"
 import { CaseStatus } from "@/components/case-labels"
 import { assess, usd } from "@/lib/submissions"
 import { analyze, examplePacket } from "@/lib/intake/client"
@@ -386,12 +387,26 @@ export function IntakeDialog({ connected, previous, onCreate }: IntakeProps) {
           </DialogDescription>
         </DialogHeader>
         {packet ? (
-          <Preview
-            connected={connected}
-            packet={packet}
-            manualName={manualName}
-            rename={setManualName}
-          />
+          <>
+            <Preview
+              connected={connected}
+              packet={packet}
+              manualName={manualName}
+              rename={setManualName}
+            />
+            {files
+              .filter((f) =>
+                packet.attachments.some(
+                  (a) =>
+                    a.filename === f.name &&
+                    a.kind === "other" &&
+                    /\.pdf$/i.test(a.filename)
+                )
+              )
+              .map((file) => (
+                <ScanReview key={file.name} file={file} />
+              ))}
+          </>
         ) : (
           <FilePicker
             files={files}

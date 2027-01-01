@@ -41,3 +41,6 @@ next-env.d.ts
 
 # Private, optional broker email pickup
 /.broker-mail/
+
+# Generated on-device OCR assets
+/public/ocr/
