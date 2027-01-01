@@ -14,6 +14,8 @@ const operations = new Set([
   "logout",
   "superflow-status",
   "superflow-history",
+  "workflow-monitor",
+  "workflow-case",
   "document-status",
   "brief-status",
   "broker-status",
@@ -88,6 +90,85 @@ try {
     .getByLabel("Staff access key")
     .fill(process.env.TARNFIELD_STAFF_KEY)
   await page.getByRole("button", { name: "Open shared inbox" }).click()
+  // Monitor reads come from the shared inbox. Simulate a dropped refresh
+  // in the isolated browser only and verify the last snapshot survives.
+  async function navigate(label, width) {
+    if (width >= 1024) return tab(label).click()
+    await page.getByRole("button", { name: /^Queue ·/ }).click()
+    await page
+      .getByRole("menuitemradio", { name: new RegExp("^" + label) })
+      .click()
+  }
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: width > 600 ? 960 : 850 })
+    step = "monitor navigation " + width
+    await navigate("Workflows", width)
+    const table = page.getByRole("table", { name: "Workflow runs" })
+    await table.waitFor()
+    const inspect = (id, rev) =>
+      page.getByRole("button", {
+        name: "Inspect " + id + " revision " + rev,
+        exact: true,
+      })
+    for (const id of ["IN-5", "IN-6"])
+      for (const rev of [1, 2]) await inspect(id, rev).waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    if (process.env.TARNFIELD_SHOTS)
+      await page.screenshot({
+        path: join(process.env.TARNFIELD_SHOTS, "monitor-" + width + ".png"),
+        animations: "disabled",
+      })
+    assert.equal(
+      await table.evaluate(
+        (t) =>
+          t.scrollWidth > t.parentElement.clientWidth + 1 ||
+          document.documentElement.scrollWidth > innerWidth + 1
+      ),
+      false
+    )
+    step = "monitor search " + width
+    const search = page.getByLabel("Search submissions")
+    await search.fill("TF-81043")
+    await inspect("IN-6", 2).waitFor()
+    assert.equal(await inspect("IN-5", 2).count(), 0)
+    await search.fill("")
+    step = "monitor filters " + width
+    const filter = async (value) => {
+      await page.getByRole("button", { name: /^Filter runs/ }).click()
+      await page
+        .getByRole("menuitemradio", { name: value, exact: true })
+        .click()
+    }
+    await filter("Completed")
+    await inspect("IN-5", 2).waitFor()
+    await filter("All statuses")
+    if (width === 1440) {
+      step = "monitor stale snapshot"
+      fixtures.set("workflow-monitor", (route) =>
+        route.fulfill({ status: 503, json: { error: "Offline" } })
+      )
+      await page.getByRole("button", { name: "Refresh", exact: true }).click()
+      await text("Workflow updates unavailable").waitFor()
+      await inspect("IN-5", 2).waitFor()
+      fixtures.delete("workflow-monitor")
+      await page.getByRole("button", { name: "Refresh", exact: true }).click()
+      await text("Workflow updates unavailable").waitFor({ state: "hidden" })
+    }
+    step = "monitor open " + width
+    const earlier = width === 375
+    await inspect(width === 1440 ? "IN-5" : "IN-6", earlier ? 1 : 2).click()
+    await text(
+      earlier ? "SuperFlow history" : "Document classification"
+    ).waitFor()
+    await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "hidden" })
+    await navigate("Open", width)
+    console.log(
+      "PASS monitor",
+      width,
+      "both cases, revisions, search, filter and navigation"
+    )
+  }
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: width > 600 ? 960 : 812 })
     for (const [name, facts, finding] of [

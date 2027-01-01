@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react"
 import {
+  Workflow,
   CircleAlert,
   Inbox as InboxIcon,
   CircleCheckBig,
@@ -46,6 +47,7 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group"
+import { WorkflowMonitor } from "@/components/workflow-monitor"
 import { Brand } from "@/components/brand"
 import {
   DropdownMenu,
@@ -305,6 +307,7 @@ export function Inbox({
   view: View
   initial: Imported[]
 }) {
+  const [history, setHistory] = useState(false)
   const [query, setQuery] = useState("")
   const operator = viewStaff(view, staff)
   const start =
@@ -388,8 +391,15 @@ export function Inbox({
       rows: decided,
     },
   ]
+  const monitoring = !!staff && tab === "workflows"
+  const navigation = staff
+    ? [
+        ...groups,
+        { id: "workflows", name: "Workflows", icon: Workflow, rows: [] },
+      ]
+    : groups
   const needle = query.trim().toLowerCase()
-  const currentGroup = groups.find((group) => group.id === tab) ?? groups[0]
+  const currentGroup = navigation.find((group) => group.id === tab) ?? groups[0]
   const selectGroup = (id: string) => {
     setTab(id)
     setQuery("")
@@ -421,6 +431,42 @@ export function Inbox({
                 b.imported?.receivedAt ?? ""
               ))
     )
+  const mobileQueue = (
+    <div className="lg:hidden">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          render={
+            <Button
+              variant="outline"
+              aria-label={"Queue · " + currentGroup.name}
+            />
+          }
+        >
+          <currentGroup.icon data-icon="inline-start" />
+          {currentGroup.name}
+          <ChevronDown data-icon="inline-end" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" className="w-60">
+          <DropdownMenuRadioGroup
+            value={tab}
+            onValueChange={(value) => selectGroup(String(value))}
+          >
+            {navigation.map(({ id, name, icon: Icon, rows }) => (
+              <DropdownMenuRadioItem value={id} key={id} closeOnClick>
+                <Icon />
+                {name}
+                {id !== "workflows" && (
+                  <span className="ml-auto text-xs tabular-nums">
+                    {rows.length}
+                  </span>
+                )}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  )
   const reset = () => {
     setQuery("")
     setTab("all")
@@ -442,174 +488,168 @@ export function Inbox({
             Submissions
           </div>
           <TabsList aria-label="Submission stage">
-            {groups.map(({ id, name, icon: Icon, rows }) => (
+            {navigation.map(({ id, name, icon: Icon, rows }) => (
               <TabsTrigger value={id} key={id} aria-label={name}>
                 <Icon />
                 {id === "all" && staff ? "Open cases" : name}
-                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                  {rows.length}
-                </span>
+                {id !== "workflows" && (
+                  <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                    {rows.length}
+                  </span>
+                )}
               </TabsTrigger>
             ))}
           </TabsList>
         </aside>
-        <div className="flex flex-wrap items-center justify-between gap-5">
-          <div className="flex flex-col gap-2.5">
-            <h1 className="font-heading text-[1.625rem] leading-[1.22] font-semibold tracking-[-0.025em] sm:text-[1.875rem]">
-              {tab === "all" ? "Submission inbox" : currentGroup.name}
-            </h1>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              {operator.role === "compliance"
-                ? views[view] + " view · Read only for your account"
-                : !staff
-                  ? "Synthetic cases · Changes last until refresh"
-                  : tab === "referrals"
-                    ? "Pending independent review, oldest first"
-                    : tab === "decided"
-                      ? "Final outcomes, most recent first"
-                      : tab === "held"
-                        ? "Cases with missing or conflicting evidence"
-                        : tab === "ready"
-                          ? "Complete evidence, awaiting an underwriter"
-                          : "Commercial property and general liability"}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              disabled={!result.length}
-              onClick={() => setSelected(result[0].id)}
+        {monitoring ? (
+          <TabsContent value="workflows" className="min-w-0">
+            <WorkflowMonitor
+              query={query}
+              open={(file, showHistory) => {
+                setImports((previous) => [
+                  file,
+                  ...previous.filter((f) => f.id !== file.id),
+                ])
+                setHistory(showHistory)
+                setSelected(file.id)
+              }}
             >
-              <span className="hidden sm:inline">
-                {tab === "decided" ? "View latest" : "Review next"}
-              </span>
-              <span className="sm:hidden">Review</span>
-              <ArrowRight data-icon="inline-end" />
-            </Button>
-            {operator.role === "assistant" && (
-              <IntakeDialog
-                connected={!!staff}
-                previous={imports}
-                onCreate={(record) => {
-                  setImports((previous) => [record, ...previous])
-                  reset()
-                  setSelected(record.id)
-                }}
-              />
-            )}
-          </div>
-        </div>
-        {expiredCount > 0 && tab !== "referrals" && (
-          <Alert variant="attention">
-            <CircleAlert />
-            <AlertTitle>
-              {expiredCount === 1
-                ? "One referral needs a new loss report"
-                : expiredCount + " referrals need new loss reports"}
-            </AlertTitle>
-            <AlertDescription>
-              <Button
-                variant="link"
-                size="sm"
-                className="px-0"
-                onClick={() => {
-                  setTab("referrals")
-                  setQuery("loss report expired")
-                }}
-              >
-                View expired referrals
-              </Button>
-            </AlertDescription>
-          </Alert>
-        )}
-        <section className="min-w-0">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <SearchBox query={query} change={setQuery} />
-            <span
-              className="hidden text-sm text-muted-foreground lg:block"
-              role="status"
-            >
-              {needle ? result.length + " of " : ""}
-              {currentGroup.rows.length}{" "}
-              {currentGroup.rows.length === 1 ? "submission" : "submissions"}
-            </span>
-            <div className="lg:hidden">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <Button
-                      variant="outline"
-                      aria-label={"Queue · " + currentGroup.name}
-                    />
-                  }
+              <SearchBox query={query} change={setQuery} />
+              {mobileQueue}
+            </WorkflowMonitor>
+          </TabsContent>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-5">
+              <div className="flex flex-col gap-2.5">
+                <h1 className="font-heading text-[1.625rem] leading-[1.22] font-semibold tracking-[-0.025em] sm:text-[1.875rem]">
+                  {tab === "all" ? "Submission inbox" : currentGroup.name}
+                </h1>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {operator.role === "compliance"
+                    ? views[view] + " view · Read only for your account"
+                    : !staff
+                      ? "Synthetic cases · Changes last until refresh"
+                      : tab === "referrals"
+                        ? "Pending independent review, oldest first"
+                        : tab === "decided"
+                          ? "Final outcomes, most recent first"
+                          : tab === "held"
+                            ? "Cases with missing or conflicting evidence"
+                            : tab === "ready"
+                              ? "Complete evidence, awaiting an underwriter"
+                              : "Commercial property and general liability"}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="outline"
+                  disabled={!result.length}
+                  onClick={() => setSelected(result[0].id)}
                 >
-                  <currentGroup.icon data-icon="inline-start" />
-                  {currentGroup.name}
-                  <ChevronDown data-icon="inline-end" />
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-60">
-                  <DropdownMenuRadioGroup
-                    value={tab}
-                    onValueChange={(value) => selectGroup(String(value))}
-                  >
-                    {groups.map(({ id, name, icon: Icon, rows }) => (
-                      <DropdownMenuRadioItem value={id} key={id} closeOnClick>
-                        <Icon />
-                        {name}
-                        <span className="ml-auto text-xs tabular-nums">
-                          {rows.length}
-                        </span>
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-          {groups.map((group) => (
-            <TabsContent
-              key={group.id}
-              value={group.id}
-              className="overflow-hidden rounded-lg border"
-            >
-              <div className="min-w-0">
-                {result.length ? (
-                  <Queue
-                    rows={result}
-                    oldest={oldest}
-                    reverse={() => setOldest(!oldest)}
-                    open={setSelected}
+                  <span className="hidden sm:inline">
+                    {tab === "decided" ? "View latest" : "Review next"}
+                  </span>
+                  <span className="sm:hidden">Review</span>
+                  <ArrowRight data-icon="inline-end" />
+                </Button>
+                {operator.role === "assistant" && (
+                  <IntakeDialog
+                    connected={!!staff}
+                    previous={imports}
+                    onCreate={(record) => {
+                      setImports((previous) => [record, ...previous])
+                      reset()
+                      setSelected(record.id)
+                    }}
                   />
-                ) : (
-                  <Empty className="min-h-72">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <SearchX />
-                      </EmptyMedia>
-                      <EmptyTitle>
-                        {needle
-                          ? "No matching submissions"
-                          : "No submissions at this stage"}
-                      </EmptyTitle>
-                      <EmptyDescription>
-                        {needle
-                          ? "Try a business name, industry or submission ID."
-                          : "There are no cases here right now."}
-                      </EmptyDescription>
-                    </EmptyHeader>
-                    <EmptyContent>
-                      <Button variant="outline" onClick={reset}>
-                        {staff
-                          ? "Show open submissions"
-                          : "Show all submissions"}
-                      </Button>
-                    </EmptyContent>
-                  </Empty>
                 )}
               </div>
-            </TabsContent>
-          ))}
-        </section>
+            </div>
+            {expiredCount > 0 && tab !== "referrals" && (
+              <Alert variant="attention">
+                <CircleAlert />
+                <AlertTitle>
+                  {expiredCount === 1
+                    ? "One referral needs a new loss report"
+                    : expiredCount + " referrals need new loss reports"}
+                </AlertTitle>
+                <AlertDescription>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="px-0"
+                    onClick={() => {
+                      setTab("referrals")
+                      setQuery("loss report expired")
+                    }}
+                  >
+                    View expired referrals
+                  </Button>
+                </AlertDescription>
+              </Alert>
+            )}
+            <section className="min-w-0">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <SearchBox query={query} change={setQuery} />
+                <span
+                  className="hidden text-sm text-muted-foreground lg:block"
+                  role="status"
+                >
+                  {needle ? result.length + " of " : ""}
+                  {currentGroup.rows.length}{" "}
+                  {currentGroup.rows.length === 1
+                    ? "submission"
+                    : "submissions"}
+                </span>
+                {mobileQueue}
+              </div>
+              {groups.map((group) => (
+                <TabsContent
+                  key={group.id}
+                  value={group.id}
+                  className="overflow-hidden rounded-lg border"
+                >
+                  <div className="min-w-0">
+                    {result.length ? (
+                      <Queue
+                        rows={result}
+                        oldest={oldest}
+                        reverse={() => setOldest(!oldest)}
+                        open={setSelected}
+                      />
+                    ) : (
+                      <Empty className="min-h-72">
+                        <EmptyHeader>
+                          <EmptyMedia variant="icon">
+                            <SearchX />
+                          </EmptyMedia>
+                          <EmptyTitle>
+                            {needle
+                              ? "No matching submissions"
+                              : "No submissions at this stage"}
+                          </EmptyTitle>
+                          <EmptyDescription>
+                            {needle
+                              ? "Try a business name, industry or submission ID."
+                              : "There are no cases here right now."}
+                          </EmptyDescription>
+                        </EmptyHeader>
+                        <EmptyContent>
+                          <Button variant="outline" onClick={reset}>
+                            {staff
+                              ? "Show open submissions"
+                              : "Show all submissions"}
+                          </Button>
+                        </EmptyContent>
+                      </Empty>
+                    )}
+                  </div>
+                </TabsContent>
+              ))}
+            </section>
+          </>
+        )}
       </Tabs>
       <Sheet
         open={!!current}
@@ -619,6 +659,7 @@ export function Inbox({
       >
         {current && (
           <SubmissionReview
+            initialTab={monitoring ? (history ? "history" : "agent") : "review"}
             key={current.imported?.remote?.reviewId ?? current.id}
             file={current}
             role={operator.role}

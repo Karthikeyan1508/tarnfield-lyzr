@@ -406,7 +406,7 @@ test("only newly queued assistant work runs automatically and reload never resub
   }
 })
 
-async function reviewCopy(folder, label) {
+async function reviewCopy(folder, label, queue = false) {
   const { persist } = await import("../lib/server/workspace.ts")
   const files = await Promise.all(
     ["application.pdf", "email.txt", "loss-runs.pdf", "schedule.xlsx"].map(
@@ -421,7 +421,7 @@ async function reviewCopy(folder, label) {
       }
     )
   )
-  return (await persist(files, "", staff)).remote.reviewId
+  return (await persist(files, "", staff, queue)).remote.reviewId
 }
 
 test("a transient execution read retries once without repeating the submission", async () => {
@@ -564,4 +564,143 @@ test("Cedar can retrieve a stale reservation after a restart only from its origi
   assert.equal(posts, 0)
   assert.equal((await flowStatus(id, staff)).completed, 3)
   assert.equal((await loadBrokerState(id, staff)).last.report.draft, null)
+})
+
+const { workerBatch } = await import("../lib/server/workflow-worker.ts")
+const { workflowMonitor } = await import("../lib/server/workflow-monitor.ts")
+test("the persistent queue drains both cases across worker restarts and competing sessions", async (t) => {
+  const ids = await Promise.all([
+    reviewCopy("intake", "worker Birchway", true),
+    reviewCopy("submissions/TF-1043", "worker Cedar", true),
+  ])
+  const inboxIds = (
+    await db.query(
+      "select s.number from tarnfield.reviews r join tarnfield.submissions s on s.id=r.submission_id where r.id in ($1,$2)",
+      ids
+    )
+  ).rows.map((r) => "IN-" + r.number)
+  const monitor = async () =>
+    (await workflowMonitor()).runs.filter((row) =>
+      inboxIds.includes(row.inboxId)
+    )
+  assert.equal(await workerBatch(), 0)
+  process.env.TARNFIELD_SUPERFLOW_AUTO = "1"
+  t.after(() => {
+    delete process.env.TARNFIELD_SUPERFLOW_AUTO
+  })
+  assert.deepEqual(
+    (await monitor()).map((r) => r.status),
+    ["queued", "queued"]
+  )
+  const providers = new Map()
+  let observed = false
+  async function send(url, opts) {
+    if (opts.method === "POST") {
+      const key = "execution_" + providers.size
+      const provider = service()
+      providers.set(key, provider)
+      await provider(url, opts)
+      observed ||= (await monitor()).some((x) => x.status === "running")
+      return Response.json({ execution_id: key, status: "running" })
+    }
+    if (url.includes("/executions/")) {
+      const key = url.split("/").at(-1)
+      const response = await providers.get(key)(
+        url.replace(key, "exec_test"),
+        opts
+      )
+      return Response.json({ ...(await response.json()), execution_id: key })
+    }
+    return service()(url, opts)
+  }
+  await Promise.all([
+    workerBatch(send),
+    workerBatch(send),
+    processQueue(staff, ids[0], send),
+  ])
+  assert.equal(observed, true)
+  assert.equal(providers.size, 2)
+  assert.equal(await workerBatch(send), 0)
+  const runs = await monitor()
+  assert.equal(runs.length, 2)
+  assert.ok(
+    runs.every(
+      (r) =>
+        r.status === "completed" && r.seconds >= 0 && r.trigger === "automatic"
+    )
+  )
+  assert.doesNotMatch(
+    JSON.stringify(runs),
+    /agentId|executionId|object_key|@summit|inputDigest|report"|fixture-key|access_hash/
+  )
+  assert.ok((await loadBrokerState(ids[0], staff)).last.report.draft)
+  assert.equal((await loadBrokerState(ids[1], staff)).last.report.draft, null)
+})
+test("a restarted worker retrieves acknowledged work once and leaves uncertain starts alone", async (t) => {
+  process.env.TARNFIELD_SUPERFLOW_AUTO = "1"
+  t.after(() => {
+    delete process.env.TARNFIELD_SUPERFLOW_AUTO
+  })
+  const { versions } = await import("../lib/server/superflow-plan.ts")
+  const { readReview } = await import("../lib/server/agent-runs.ts")
+  const id = await reviewCopy("submissions/TF-1043", "interrupted Cedar", true)
+  const unknown = await reviewCopy("intake", "lost acknowledgement", true)
+  const { packet, docs, review } = await readReview(id)
+  const plan = prepareFlow(packet, docs, review)
+  const fake = service()
+  await fake("https://inference.studio.lyzr.ai/api/workflows/execute", {
+    headers: { "x-api-key": "fixture-key" },
+    body: JSON.stringify({
+      workflow_id: "wf_test",
+      environment: "live",
+      input: [plan.input],
+    }),
+  })
+  const base = {
+    trigger: "automatic",
+    actor: staff.name,
+    stage: "document",
+    version: versions.document,
+  }
+  const known = {
+    ...base,
+    runId: plan.ids.document,
+    flowRunId: plan.ids.document,
+  }
+  const missing = { ...base, runId: randomUUID(), flowRunId: randomUUID() }
+  await db.query(
+    `insert into tarnfield.audit_events(review_id,actor_id,event,detail,occurred_at)
+  values ($1,$2,'document_agent_started',$3,now()-interval '8 minutes'),
+  ($1,$2,'superflow_progress',$4,now()-interval '7 minutes'),
+  ($5,$2,'document_agent_started',$6,now()-interval '8 minutes')`,
+    [
+      id,
+      staff.id,
+      JSON.stringify(known),
+      JSON.stringify({
+        ...known,
+        executionId: "exec_test",
+        versionId: "v1",
+        versionNumber: 1,
+      }),
+      unknown,
+      JSON.stringify(missing),
+    ]
+  )
+  let posts = 0
+  const send = (url, opts) => {
+    if (opts.method === "POST") posts++
+    return fake(url, opts)
+  }
+  assert.equal(await workerBatch(send), 1)
+  assert.equal(await workerBatch(send), 0)
+  assert.equal(posts, 0)
+  assert.equal((await flowStatus(id, staff)).completed, 3)
+  assert.equal((await flowStatus(unknown, staff)).completed, 0)
+  const { runs } = await workflowMonitor()
+  assert.ok(runs.some((x) => x.status === "interrupted" && x.seconds === null))
+  assert.ok(runs.some((x) => x.status === "failed" && x.note))
+  assert.ok(
+    runs.some((x) => x.status === "completed" && x.trigger === "recovery")
+  )
 })

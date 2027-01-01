@@ -45,7 +45,10 @@ async function request(op: string, body?: BodyInit) {
     headers: { "X-Tarnfield": "workspace" },
     body,
     signal:
-      op === "superflow-status" || op === "superflow-history"
+      op === "superflow-status" ||
+      op === "superflow-history" ||
+      op === "workflow-monitor" ||
+      op === "workflow-case"
         ? AbortSignal.timeout(20000)
         : undefined,
     cache: "no-store",
@@ -112,6 +115,40 @@ export async function previewCorrection(
 export async function saveCorrection(form: FormData): Promise<Imported> {
   const res = await request("correction-save", form)
   return { ...(await res.json()), files: [] }
+}
+
+export type RunStatus =
+  "queued" | "running" | "completed" | "failed" | "interrupted"
+export type WorkflowAttempt = {
+  id: string
+  submission: string
+  inboxId: string
+  name: string
+  reference: string
+  revision: number
+  status: RunStatus
+  trigger: "automatic" | "manual" | "recovery"
+  actor: string
+  version: string | null
+  started: string
+  seconds: number | null
+  note: string | null
+}
+export type WorkflowOverview = {
+  worker: "external" | "local" | "request"
+  checked: number | null
+  automatic: boolean
+  limited: boolean
+  runs: WorkflowAttempt[]
+}
+export async function loadWorkflows(): Promise<WorkflowOverview> {
+  return (await request("workflow-monitor")).json()
+}
+export async function workflowCase(submission: string): Promise<Imported> {
+  return {
+    ...(await (await request("workflow-case", submission)).json()),
+    files: [],
+  }
 }
 
 type Stage = "document" | "brief" | "broker"

@@ -70,6 +70,7 @@ import {
 } from "@/components/review-follow-up"
 
 type ReviewProps = {
+  initialTab?: "agent" | "history" | "review"
   file: Submission
   onVerify: (entry: Verification) => void
   operator: StaffSession
@@ -499,6 +500,7 @@ function Review({
 }
 
 export function SubmissionReview({
+  initialTab = "review",
   file,
   onVerify,
   role,
@@ -541,7 +543,7 @@ export function SubmissionReview({
           </div>
           <Broker file={file} />
         </div>
-        <Tabs defaultValue="review" className="gap-0">
+        <Tabs defaultValue={initialTab} className="gap-0">
           <div className="sticky top-0 z-10 border-b bg-popover px-2 sm:px-7">
             <TabsList
               variant="line"

@@ -105,7 +105,7 @@ export function automationEnabled() {
   return process.env.TARNFIELD_SUPERFLOW_AUTO === "1" && !!flowConfig()
 }
 
-const waitingSQL = `q.event in ('intake_reviewed','evidence_corrected')
+export const waitingSQL = `q.event in ('intake_reviewed','evidence_corrected')
  and q.detail->>'queueFlow'='true' and ${openReviewSQL}
  and not exists(select from tarnfield.audit_events a where a.review_id=r.id
    and (a.event like '%_agent_started' or a.event='superflow_rejected'))`

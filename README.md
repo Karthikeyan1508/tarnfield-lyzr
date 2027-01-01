@@ -122,7 +122,7 @@ The private Studio workflow **Tarnfield · Synthetic submission review v1** runs
 2. As an assistant, save a new submission or corrected evidence for an undecided case. The save transaction records the queue request. The server starts the review after responding. Previews, existing unqueued submissions, pending referrals, closed cases and the offline demo stay outside automation.
 3. Open **Agent** to see queue status, the live run, validation and the number of saved reports. Lyzr can return only a running status until completion. Review **Documents**, **Brief** and **Broker** after the reports are saved together. **History** lists attempts by revision, trigger, staff member, time, version and execution ID where available.
 4. **Run SuperFlow** and **Continue SuperFlow** start at the first missing report. Individual controls remain available. Completed reviews reuse their saved reports. Saving new evidence keeps earlier history separate.
-5. If the server stops before a run starts, reopening the inbox as the same assistant can recover up to three queued reviews per session request. Keep the server running during processing. The route requests a 240-second execution window. There is no independent background worker.
+5. The background worker picks up saved requests after a restart. If running Next directly without a worker, reopening the inbox as the same assistant can recover up to three unstarted reviews per session request. See Phase 4.3 for startup and supervision.
 6. If processing is interrupted, follow the recovery steps below before retrying.
 
 ### Hosted workflow
@@ -150,6 +150,24 @@ Run `node --test tests/superflow.test.mjs` for offline checks. For a live check 
 Run `npm run build` and then `npm run test:browser` with Chrome installed, or set `BROWSER_CHANNEL=msedge` to use Edge. The test needs the local assistant key, the shared Neon configuration and the two revision 2 cases labelled **[SuperFlow test]** in the open inbox. Keep the cases synthetic.
 
 The test starts its own loopback server with automatic processing disabled for that process. It permits sign-in and reads, blocks mutations and uses an isolated browser profile. It checks Documents, Brief, Broker and History at 1440, 375 and 320 pixels. It simulates interruptions and recovery in the browser. The SQL and validation paths run separately in `npm test`. Screenshots are optional. Set `TARNFIELD_SHOTS` to a private directory outside Git to retain them.
+
+## Phase 4.3 · Workflow monitor and background processing
+
+Sign in and choose **Workflows** in the sidebar or the mobile queue menu. All authenticated staff can monitor shared SuperFlow activity. The existing view switcher still limits who can run agents or make a decision.
+
+- The monitor covers up to 100 attempts with active work first, then the most recently updated attempts. Totals cover that window. Each attempt counts once across all three stages. An unclaimed request is queued until its first reservation. Recovery appears as a separate attempt even when it reads an existing execution. A failed attempt stays in the history after a successful recovery.
+- Search by applicant, inbox ID, reference, staff or trigger and filter by status. The monitor refreshes every five seconds while work is active and every 30 seconds otherwise. Updates pause in a hidden tab. **Refresh** retries immediately. A connection warning identifies stale data.
+- Duration starts at reservation, including local processing after reservation. Queued rows show waiting time. Interrupted attempts have no known finish time. Open a row to load the latest shared case. Current open revisions show **Agent**. Earlier revisions and decisions open **History**.
+- In local worker mode the timestamp is the last successful queue check, including any processing in that batch. It can lag during long runs. A missing or old timestamp warrants checking the launcher and Neon connection.
+
+### Running the worker
+
+1. With the existing server settings and `TARNFIELD_SUPERFLOW_AUTO=1`, use the Windows launcher, `npm run dev` or `npm run start` (after a build). The supervisor starts a separate Node worker and restarts an unexpected worker exit after 30 seconds while the web process is running. Stopping the launcher stops both processes after active work drains.
+2. Saved Neon audit markers are the durable queue. Empty files under the ignored Next cache wake the local worker and record its last successful check. No credentials, submissions or reports are stored there. The worker checks up to two items at a time and backs off to a minute between idle scans. Polling can keep Neon compute active. Database errors back off to two minutes.
+3. For a worker independent of the web process, run `npm run worker` under a process manager with the same server settings, then set `TARNFIELD_EXTERNAL_WORKER=1` for the web process. This disables local worker launch and web fallback processing. The dashboard reports external configuration only. `npm run worker -- --once` processes one eligible batch and exits. It can consume Lyzr credits.
+4. Eligible work belongs to an active assistant and an open, current revision. The worker can retrieve an acknowledged automatic execution after five minutes without progress or one minute after a temporary availability failure. It never resubmits an unknown start. If recovery fails, inspect **History** and follow Phase 4.2. Individual manual runs, approvals, referrals and decisions remain human-controlled.
+
+The queue survives a browser or server restart. Some worker process must be running to drain it. Starting Next directly without the supervisor retains request-based processing unless external mode is selected. No operating system service is installed.
 
 ## Phase 3 · Neon shared inbox
 

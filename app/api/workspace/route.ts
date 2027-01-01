@@ -1,4 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server"
+import { touch } from "@/lib/server/worker-signal"
+import { workflowMonitor } from "@/lib/server/workflow-monitor"
 import {
   type Staff,
   mode,
@@ -31,8 +33,14 @@ export const maxDuration = 240
 
 function schedule(staff: Staff, reviewId?: string) {
   if (staff.role !== "assistant" || !automationEnabled()) return
+  if (process.env.TARNFIELD_EXTERNAL_WORKER === "1") return
   after(async () => {
     try {
+      if (
+        process.env.TARNFIELD_LOCAL_WORKER &&
+        (!reviewId || (await touch("wake")))
+      )
+        return
       await processQueue(staff, reviewId)
     } catch {
       console.error(
@@ -103,6 +111,15 @@ export async function POST(req: NextRequest) {
           maxAge: 28800,
         })
       return res
+    }
+    if (op === "workflow-monitor") return json(await workflowMonitor())
+    if (op === "workflow-case") {
+      const id = await req.text()
+      if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id))
+        throw new IntakeFailure("Invalid submission reference.")
+      const [record] = await listInbox(id)
+      if (!record) throw new IntakeFailure("Submission unavailable.")
+      return json(record)
     }
     if (op === "superflow-history")
       return json(await flowHistory(await req.text()))

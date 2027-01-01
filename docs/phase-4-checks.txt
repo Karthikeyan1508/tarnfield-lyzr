@@ -1,3 +1,23 @@
+Tarnfield | Phase 4.3 workflow monitor and persistent worker
+
+2027-01-01 UTC | Shared Neon inbox and isolated queue tests
+PASS Dashboard grouped the 12 existing reports into four completed attempts.
+     IN-5 Birchway and IN-6 Cedar each retained revisions 1 and 2.
+PASS Chrome at 1440, 375 and 320 pixels. Opened Workflows via the sidebar
+     and mobile menu, searched Cedar, filtered by status, opened the latest
+     Agent panels and a prior revision's History. A simulated refresh failure
+     retained the previous results. Retested all three reports on both cases.
+PASS Competing workers and an inbox session in isolated PostgreSQL started
+     each queued case once. Checked the resulting Birchway draft and Cedar
+     no-draft outcome. No work remained on a later scan. A restart recovered
+     an acknowledged Cedar execution and skipped an uncertain Birchway start.
+PASS Standalone worker checked the shared queue and found zero candidates.
+     The supervised production server ran on loopback. Checked its local
+     worker timestamp and wake signal. The saved runs and environment files
+     were unchanged. No new model executions or shared case edits.
+PASS 156 offline tests, TypeScript, ESLint, production build and browser suite.
+     Tests used a temporary local supervisor. No system service installed.
+
 Tarnfield | Phase 4.2 browser checks and interrupted execution recovery
 
 2027-01-01 UTC | Local production build, Chrome and shared Neon inbox
