@@ -3,13 +3,14 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { runInNewContext } from "node:vm"
 import { db, seed, staff, demo } from "./helpers/inbox.mjs"
+import { lossPDF } from "./helpers/loss-pdf.mjs"
 import { brokerExample } from "../scripts/broker-example.mjs"
 import { nodeNames, stages } from "../lib/server/superflow-graph.ts"
 import { prepareFlow } from "../lib/server/superflow-plan.ts"
 import { flowConfig, executeFlow } from "../lib/server/superflow.ts"
 
 mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-31T18:00:00Z") })
-const { startFlow, flowStatus } =
+const { startFlow, flowStatus, processQueue, flowHistory } =
   await import("../lib/server/superflow-runs.ts")
 const { loadAgentState } = await import("../lib/server/document-runs.ts")
 const { loadBriefState } = await import("../lib/server/brief-runs.ts")
@@ -62,6 +63,7 @@ function answer(input) {
 function service({
   change = () => {},
   onStart = () => {},
+  onPoll = () => {},
   graph = config.graph,
   execution = "exec_test",
 } = {}) {
@@ -69,12 +71,14 @@ function service({
   return async (url, options) => {
     assert.equal(options.headers["x-api-key"], "fixture-key")
     const base = "https://inference.studio.lyzr.ai/api/"
-    if (url === base + "workflows/wf_test")
-      return Response.json({ flow_id: "wf_test", flow_data: graph })
+    if (url === base + "workflows/wf_test/versions")
+      return Response.json({ live_version_id: "v1" })
+    if (url === base + "workflows/wf_test/versions/v1")
+      return Response.json({ version_id: "v1", number: 1, flow_data: graph })
     if (url === base + "workflows/execute") {
       const body = JSON.parse(options.body)
       assert.equal(body.workflow_id, "wf_test")
-      assert.equal(body.environment, "test")
+      assert.equal(body.environment, "live")
       assert.doesNotMatch(
         options.body,
         /fixture-key|reviewId|staff|actorId|agent_id|object_key|claimant|@summit|\.pdf|\.xlsx|HOLD|SENIOR_REVIEW/
@@ -84,6 +88,7 @@ function service({
       return Response.json({ execution_id: "exec_test", status: "running" })
     }
     assert.equal(url, base + "executions/exec_test")
+    await onPoll()
     const outputs = answer(structuredClone(input))
     change(outputs)
     const data = { Start: { 0: [input] } }
@@ -215,7 +220,7 @@ test("Birchway retry commits three linked reports once and serves the existing r
   assert.equal(broker.report.briefRunId, brief.runId)
   assert.match(broker.report.draft.body, /10,800,000/)
   const events = await db.query(
-    "select detail from tarnfield.audit_events where review_id=$1 and detail->>'executionId'='exec_test'",
+    "select detail from tarnfield.audit_events where review_id=$1 and event like '%_agent_completed' and detail->>'executionId'='exec_test'",
     [id]
   )
   assert.equal(events.rows.length, 3)
@@ -278,4 +283,125 @@ test("a new correction supersedes results still in flight", async () => {
   )
   assert.equal((await flowStatus(current, staff)).completed, 0)
   assert.equal((await loadAgentState(id, staff)).last, null)
+})
+
+test("no deployment or changed live version fails closed", async () => {
+  const fake = service()
+  const list = "https://inference.studio.lyzr.ai/api/workflows/wf_test/versions"
+  for (const missing of [true, false]) {
+    let starts = 0
+    await assert.rejects(
+      executeFlow(config, plan, async (url, opts) => {
+        if (url === list && (missing || starts))
+          return Response.json({ live_version_id: missing ? null : "changed" })
+        if (url.endsWith("/execute")) starts++
+        return fake(url, opts)
+      }),
+      /graph_changed/
+    )
+    assert.equal(starts, missing ? 0 : 1)
+  }
+})
+test("only newly queued assistant work runs automatically and reload never resubmits it", async () => {
+  process.env.TARNFIELD_SUPERFLOW_AUTO = "1"
+  try {
+    const { persist } = await import("../lib/server/workspace.ts")
+    const docs = await Promise.all(
+      ["application.pdf", "email.txt", "loss-runs.pdf", "schedule.xlsx"].map(
+        async (n) => {
+          const bytes = await demo("submissions/TF-1043/" + n)
+          return new File(
+            n === "email.txt" ? [bytes, "\nSynthetic flow test"] : [bytes],
+            n
+          )
+        }
+      )
+    )
+    const rec = await persist(docs, "", staff, true)
+    const id = rec.remote.reviewId
+    let activeReview = id
+    let starts = 0
+    const send = service({
+      onStart: async () => {
+        starts++
+        assert.equal((await flowStatus(activeReview, staff)).pending, true)
+      },
+      onPoll: async () => {
+        assert.equal((await flowStatus(activeReview, staff)).phase, "running")
+      },
+    })
+    assert.equal((await flowStatus(id, staff)).queued, true)
+    await processQueue({ ...staff, role: "underwriter" }, id, send)
+    await processQueue({ ...staff, id: randomUUID() }, id, send)
+    assert.equal(starts, 0)
+    await Promise.all([
+      processQueue(staff, id, send),
+      processQueue(staff, undefined, send),
+    ])
+    await processQueue(staff, id, send)
+    assert.equal(starts, 1)
+    const status = await flowStatus(id, staff)
+    assert.equal(status.completed, 3)
+    assert.equal(status.pending, false)
+    assert.equal(status.version, "1")
+    const history = await flowHistory(id)
+    assert.equal(
+      history.filter((e) => e.event.endsWith("_completed")).length,
+      3
+    )
+    assert.ok(history.every((e) => e.trigger === "automatic"))
+    assert.deepEqual(
+      history
+        .filter((e) => e.event === "superflow_progress")
+        .map((e) => e.phase),
+      ["validating", "running"]
+    )
+    assert.equal(status.phase, null)
+    assert.doesNotMatch(
+      JSON.stringify(history),
+      /fixture-key|agentId|@summit|inputDigest|report":/
+    )
+    const data = new FormData()
+    data.set("reviewId", id)
+    data.set("reason", "Synthetic reissue")
+    data.set(
+      "file",
+      lossPDF(rec.packet, "18 Dec 2026", {
+        period: "01 Dec 2021 to 30 Nov 2026",
+        claims: 0,
+      })
+    )
+    data.set("token", (await correctEvidence(data, staff, false, true)).token)
+    assert.equal((await flowStatus(id, staff)).queued, false)
+    const revised = await correctEvidence(data, staff, true, true)
+    const next = revised.remote.reviewId
+    assert.equal((await flowStatus(next, staff)).queued, true)
+    await processQueue(
+      staff,
+      next,
+      service({
+        change: (o) => {
+          o.broker.outcome = "invalid"
+        },
+      })
+    )
+    assert.equal((await flowStatus(next, staff)).failed, true)
+    await processQueue(staff, next, send)
+    assert.equal(starts, 1)
+    activeReview = next
+    await startFlow(next, staff, send)
+    assert.equal(starts, 2)
+    const trail = await flowHistory(next)
+    assert.ok(trail.some((e) => e.revision === 1 && e.trigger === "automatic"))
+    assert.ok(trail.some((e) => e.revision === 2 && e.trigger === "manual"))
+    const facts = (await loadAgentState(next, staff)).last.report.facts
+    const values = Object.fromEntries(facts.map((f) => [f.field, f.verbatim]))
+    assert.equal(values.claims_count, "0")
+    assert.equal(values.loss_issued, "18 Dec 2026")
+    // The replacement PDF omits the total. Never inherit it from revision 1.
+    assert.equal(values.total_incurred_usd, undefined)
+    assert.equal((await loadBrokerState(next, staff)).last.report.draft, null)
+  } finally {
+    delete process.env.TARNFIELD_SUPERFLOW_AUTO
+  }
 })

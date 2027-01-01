@@ -110,7 +110,8 @@ function revisionValues(
   base: CurrentReview,
   change: Awaited<ReturnType<typeof prepareCorrection>>,
   actor: Staff,
-  size: number
+  size: number,
+  queueFlow: boolean
 ) {
   const { packet, attachment, reason, day, preview } = change
   const id = randomUUID(),
@@ -129,6 +130,7 @@ function revisionValues(
       locator: confirmation.locator,
     })
   const detail = {
+    queueFlow: queueFlow && !base.referral_id,
     previousReviewId: base.id,
     referralReviewId: base.referral_id,
     reason,
@@ -166,7 +168,8 @@ function revisionValues(
 export async function correctEvidence(
   form: FormData,
   actor: Staff,
-  save: boolean
+  save: boolean,
+  queueFlow = false
 ) {
   const reviewId = form.get("reviewId"),
     reason = form.get("reason"),
@@ -191,7 +194,13 @@ export async function correctEvidence(
     throw new IntakeFailure(
       "The evidence or review changed. Preview the correction again."
     )
-  const { key, params } = revisionValues(base, change, actor, file.size)
+  const { key, params } = revisionValues(
+    base,
+    change,
+    actor,
+    file.size,
+    queueFlow
+  )
   await withUploads(base.submission_id, [{ file, key }], async () => {
     const [, saved] = await sql.transaction([
       sql.query(lockSQL, [base.id]),

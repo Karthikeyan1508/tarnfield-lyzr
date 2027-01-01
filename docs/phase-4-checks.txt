@@ -1,3 +1,33 @@
+Tarnfield | Phase 4.1 live SuperFlow automation
+
+2027-01-01 UTC | Shared Neon inbox, labelled [SuperFlow test] copies
+PASS Published the private seven-node workflow and deployed live version 1.
+     The three existing agents used GPT-6 Sol. No public trigger or schedule.
+PASS Saved both imports and corrections through the authenticated local
+     workspace client and API. Each revision started one automatic execution.
+     Four distinct executions saved 12 linked reports with five brief
+     sections on each revision.
+PASS IN-5, TF-81047, Birchway. Revision 1 held the conflicting $8.4M and
+     $10.8M totals. The unsent draft cited D1.12 and D4.S1.F10. Revision 2
+     confirmed $10.8M and went to senior review with no new draft.
+PASS IN-6, TF-81043, Cedar. Both revisions retained $10M, zero claims,
+     standard review and no draft. The 18 Dec reissue had 12 cited facts.
+     It omitted the prior report's total incurred field.
+PASS Reopened both cases and verified ten stored document hashes. Repeated
+     requests returned saved results and left both execution histories intact.
+     Underwriter access returned identical reports with execution disabled.
+     No approvals, outbound correspondence or underwriting decisions. IN-1
+     through IN-4 retained their original revisions and decisions.
+FIX  A status poll returned HTTP 422 around Cedar's three-report commit.
+     Read the stages and progress in a single repeatable-read transaction.
+     Rechecked both saved cases. The live runs preceded this polling fix.
+     Running responses did not identify the active node. The panel now
+     distinguishes live execution from local validation.
+PASS Offline tests cover queue recovery, concurrent starts, deployment
+     drift, corrections, stale results, failure and manual retry. TypeScript,
+     lint and the production build passed. No hosted web app or visual
+     browser test was part of this run.
+
 Tarnfield | Shared Neon referral and senior resolution test
 
 2027-01-01 UTC | Permanent synthetic test copies only

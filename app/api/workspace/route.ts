@@ -1,5 +1,6 @@
-import { NextRequest, NextResponse } from "next/server"
+import { after, NextRequest, NextResponse } from "next/server"
 import {
+  type Staff,
   mode,
   authenticate,
   listInbox,
@@ -8,7 +9,13 @@ import {
   IntakeFailure,
 } from "@/lib/server/workspace"
 
-import { flowStatus, startFlow } from "@/lib/server/superflow-runs"
+import {
+  automationEnabled,
+  processQueue,
+  flowHistory,
+  flowStatus,
+  startFlow,
+} from "@/lib/server/superflow-runs"
 import { loadAgentState, startRead } from "@/lib/server/document-runs"
 
 import { loadBriefState, startBrief } from "@/lib/server/brief-runs"
@@ -20,6 +27,20 @@ import { recordDecision } from "@/lib/server/decision"
 import { approveDraft, correctEvidence } from "@/lib/server/follow-up"
 
 export const runtime = "nodejs"
+export const maxDuration = 240
+
+function schedule(staff: Staff, reviewId?: string) {
+  if (staff.role !== "assistant" || !automationEnabled()) return
+  after(async () => {
+    try {
+      await processQueue(staff, reviewId)
+    } catch {
+      console.error(
+        "Could not check the SuperFlow queue. Reopen the shared inbox."
+      )
+    }
+  })
+}
 const cookie = "tarnfield_access"
 const headers = { "Cache-Control": "private, no-store" }
 function json(data: unknown, status = 200) {
@@ -69,6 +90,7 @@ export async function POST(req: NextRequest) {
         listInbox(),
         isUnderwriter(staff.role) ? referralReviewers() : [],
       ])
+      schedule(staff)
       const res = json({ staff: { ...staff, reviewers }, records })
       if (op === "login")
         res.cookies.set(cookie, key, {
@@ -82,6 +104,8 @@ export async function POST(req: NextRequest) {
         })
       return res
     }
+    if (op === "superflow-history")
+      return json(await flowHistory(await req.text()))
     if (op === "superflow-status" || op === "superflow-run") {
       if (staff.role !== "assistant")
         return json({ error: "Only assistants can use SuperFlow." }, 403)
@@ -152,10 +176,21 @@ export async function POST(req: NextRequest) {
       const form = await req.formData().catch(() => null)
       if (!form || !length)
         return json({ error: "Choose a correction file." }, 400)
-      return json(
-        await correctEvidence(form, staff, op === "correction-save"),
-        op === "correction-save" ? 201 : 200
+      const save = op === "correction-save"
+      const result = await correctEvidence(
+        form,
+        staff,
+        save,
+        save && automationEnabled()
       )
+      if (
+        save &&
+        "remote" in result &&
+        result.remote &&
+        !result.remote.decision
+      )
+        schedule(staff, result.remote.reviewId)
+      return json(result, save ? 201 : 200)
     }
     if (op === "download") {
       const bytes = await download(await req.text())
@@ -177,10 +212,14 @@ export async function POST(req: NextRequest) {
       const files = form
         .getAll("files")
         .filter((f): f is File => typeof f !== "string")
-      return json(
-        await persist(files, String(form.get("name") ?? ""), staff),
-        201
+      const record = await persist(
+        files,
+        String(form.get("name") ?? ""),
+        staff,
+        automationEnabled()
       )
+      schedule(staff, record.remote.reviewId)
+      return json(record, 201)
     }
     return json({ error: "Unsupported action." }, 400)
   } catch (error) {

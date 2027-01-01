@@ -25,7 +25,7 @@ type Definition<T> = {
 }
 export const errors: Record<string, string> = {
   graph_changed:
-    "The saved SuperFlow differs from the reviewed graph. Check the workflow in Studio.",
+    "Deploy the reviewed SuperFlow version in Studio before running this case.",
   flow_failed:
     "SuperFlow stopped before all checks passed. No new reports were saved. Review the source files or use the individual steps.",
   not_configured: "Connect this Lyzr agent on the server first.",
@@ -44,8 +44,18 @@ export async function loadRun<T>(
   staff: Staff,
   sql?: ReturnType<typeof database>
 ): Promise<AgentState<T>> {
+  const [row] = await runQuery(sql ?? database(), reviewId, kind, version)
+  return runState<T>(row, staff, kind, version, !!config)
+}
+
+export function runQuery(
+  sql: ReturnType<typeof database>,
+  reviewId: string,
+  kind: Kind,
+  version: string
+) {
   if (!uuid.test(reviewId)) throw new IntakeFailure("Invalid review reference.")
-  const [row] = await (sql ?? database()).query(
+  return sql.query(
     `select r.id,
  ${openReviewSQL} as current_review,
  a.event,a.detail,a.occurred_at,a.occurred_at > now()-interval '5 minutes' as recent
@@ -56,6 +66,14 @@ export async function loadRun<T>(
  where r.id=$1`,
     [reviewId, version]
   )
+}
+export function runState<T>(
+  row: Awaited<ReturnType<typeof runQuery>>[number],
+  staff: Staff,
+  kind: Kind,
+  version: string,
+  configured: boolean
+): AgentState<T> {
   if (!row) throw new IntakeFailure("Review unavailable.")
   const last: AgentRun<T> | null =
     row.event === `${kind}_agent_completed`
@@ -69,7 +87,7 @@ export async function loadRun<T>(
         }
       : null
   return {
-    configured: !!config,
+    configured,
     canRun: row.current_review && staff.role === "assistant",
     last,
     failed: row.event === `${kind}_agent_failed`,
@@ -79,10 +97,13 @@ export async function loadRun<T>(
 
 // Serialize the reservation for a given review. The external API is called after the lock is released.
 export const reservationSQL = (
-  kind: Kind
+  kind: Kind,
+  automatic = false
 ) => `insert into tarnfield.audit_events(review_id,actor_id,event,detail)
  select r.id,$2,'${kind}_agent_started',$3::jsonb from tarnfield.reviews r
  where r.id=$1 and ${openReviewSQL}
+ and exists(select from tarnfield.staff where id=$2 and active and role='assistant')
+ ${automatic ? "and not exists(select from tarnfield.audit_events where review_id=r.id and (event like '%_agent_started' or event='superflow_rejected'))" : ""}
  and not exists(
  select from tarnfield.audit_events a where a.review_id=r.id and a.detail->>'version'=$4
  and (a.event='${kind}_agent_completed' or

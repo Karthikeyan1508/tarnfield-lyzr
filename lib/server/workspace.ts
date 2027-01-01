@@ -164,7 +164,12 @@ export function citations(doc: Attachment, packet: Packet) {
             : doc.source,
     }))
 }
-export async function persist(files: File[], manualName: string, actor: Staff) {
+export async function persist(
+  files: File[],
+  manualName: string,
+  actor: Staff,
+  queueFlow = false
+) {
   let packet: Packet
   try {
     packet = await readPacket(files)
@@ -259,6 +264,7 @@ export async function persist(files: File[], manualName: string, actor: Staff) {
             ruleIds: result.ruleIds,
             finding: result.finding,
             fileCount: documents.length,
+            queueFlow,
           }),
         ]
       )

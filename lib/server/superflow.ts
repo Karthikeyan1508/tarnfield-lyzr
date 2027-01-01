@@ -8,6 +8,13 @@ import { brokerConfig } from "./broker-agent.ts"
 import { graph, stages, nodeNames, type Stage } from "./superflow-graph.ts"
 import type { prepareFlow } from "./superflow-plan.ts"
 
+export type FlowProgress = {
+  executionId: string
+  versionId: string
+  versionNumber: number
+  phase: "running" | "validating"
+}
+
 export function flowConfig() {
   const id = process.env.LYZR_SUPERFLOW_ID?.trim()
   const document = lyzrConfig(),
@@ -61,7 +68,8 @@ function executable(value: unknown) {
 export async function executeFlow(
   config: NonNullable<ReturnType<typeof flowConfig>>,
   plan: ReturnType<typeof prepareFlow>,
-  send: typeof fetch = fetch
+  send: typeof fetch = fetch,
+  progress?: (event: FlowProgress) => Promise<void>
 ) {
   const timeout = AbortSignal.timeout(150000)
   async function request(path: string, body?: object) {
@@ -96,22 +104,42 @@ export async function executeFlow(
       throw new AgentError("unavailable")
     }
   }
-  // Run the inspected draft. Keep the pilot off any future live deployment.
-  const saved = z
-    .object({ flow_id: z.string(), flow_data: z.unknown() })
-    .parse(await request("workflows/" + config.id))
+  // Lyzr can fall back to a draft when no deployment exists. Check the
+  // immutable snapshot, not the editable Studio canvas, before sending data.
+  const path = "workflows/" + config.id + "/versions"
+  const deployment = z.object({
+    live_version_id: z.string().regex(/^[a-zA-Z0-9_-]+$/),
+  })
+  const live = deployment.safeParse(await request(path))
+  if (!live.success) throw new AgentError("graph_changed")
+  const versionId = live.data.live_version_id
+  const version = z
+    .object({
+      version_id: z.string(),
+      number: z.number().int().positive(),
+      flow_data: z.unknown(),
+    })
+    .parse(await request(path + "/" + versionId))
   if (
-    saved.flow_id !== config.id ||
-    !isDeepStrictEqual(executable(saved.flow_data), executable(config.graph))
+    version.version_id !== versionId ||
+    !isDeepStrictEqual(executable(version.flow_data), executable(config.graph))
   )
     throw new AgentError("graph_changed")
   const { execution_id: id } = execution.parse(
     await request("workflows/execute", {
       workflow_id: config.id,
       input: [plan.input],
-      environment: "test",
+      environment: "live",
     })
   )
+  const update = (phase: FlowProgress["phase"]) =>
+    progress?.({
+      executionId: id,
+      versionId,
+      versionNumber: version.number,
+      phase,
+    })
+  await update("running")
   for (;;) {
     const run = result.parse(await request("executions/" + id))
     if (run.execution_id !== id) throw new AgentError("invalid_output")
@@ -121,6 +149,7 @@ export async function executeFlow(
     }
     if (run.status !== "success" || !run.node_outputs)
       throw new AgentError("flow_failed")
+    await update("validating")
     const nodes = run.node_outputs
     const first = z.object({ "0": z.tuple([z.unknown()]) }).parse(nodes.Start)
     if (!isDeepStrictEqual(first[0][0], plan.input))
@@ -135,6 +164,15 @@ export async function executeFlow(
       const { output } = z.object({ "0": z.tuple([item]) }).parse(node)[0][0]
       outputs[stage] = typeof output === "string" ? JSON.parse(output) : output
     }
-    return { executionId: id, reports: plan.validate(outputs) }
+    // Reject a deployment change during execution, even if the report looks valid.
+    const current = deployment.safeParse(await request(path))
+    if (!current.success || current.data.live_version_id !== versionId)
+      throw new AgentError("graph_changed")
+    return {
+      executionId: id,
+      versionId,
+      versionNumber: version.number,
+      reports: plan.validate(outputs),
+    }
   }
 }

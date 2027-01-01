@@ -98,7 +98,31 @@ export async function saveCorrection(form: FormData): Promise<Imported> {
   return { ...(await res.json()), files: [] }
 }
 
+type Stage = "document" | "brief" | "broker"
+type Phase = "running" | "validating" | null
+export type FlowEvent = {
+  phase: Phase
+  revision: number
+  event: string
+  at: string
+  actor: string
+  trigger: string
+  stage: Stage | null
+  run: string | null
+  execution: string | null
+  version: string | null
+  recent: boolean
+  message: string | null
+}
+export async function superflowHistory(reviewId: string): Promise<FlowEvent[]> {
+  return (await request("superflow-history", reviewId)).json()
+}
 export type FlowStatus = {
+  phase?: Phase
+  queued?: boolean
+  stage?: Stage | null
+  version?: string | null
+  message?: string | null
   configured: boolean
   pending: boolean
   completed: number

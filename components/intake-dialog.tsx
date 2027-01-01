@@ -411,7 +411,7 @@ export function IntakeDialog({ connected, previous, onCreate }: IntakeProps) {
         )}
         <p className="text-xs leading-relaxed text-muted-foreground">
           {connected
-            ? "Adding this case saves the source files and review to the shared inbox."
+            ? "Saving adds these synthetic files to the shared inbox. When automation is enabled, Lyzr processes the evidence and may use credits."
             : "Sample review date · Dec 31, 2026. Files stay in this tab until you refresh."}
         </p>
         <DialogFooter>

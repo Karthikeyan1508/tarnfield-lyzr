@@ -9,7 +9,13 @@ import {
   lockSQL,
   type Staff,
 } from "./workspace.ts"
-import { errors, loadRun, readReview, reservationSQL } from "./agent-runs.ts"
+import {
+  errors,
+  runQuery,
+  runState,
+  readReview,
+  reservationSQL,
+} from "./agent-runs.ts"
 import { AgentError } from "./lyzr.ts"
 import { flowConfig, executeFlow } from "./superflow.ts"
 import { stages, type Stage } from "./superflow-graph.ts"
@@ -19,17 +25,29 @@ async function snapshot(reviewId: string, staff: Staff) {
   if (staff.role !== "assistant")
     throw new IntakeFailure("Only assistants can start SuperFlow.")
   const config = flowConfig()
-  const state = <T>(kind: Stage) =>
-    loadRun<T>(
-      { kind, version: versions[kind], config: config?.agents[kind] ?? null },
-      reviewId,
-      staff
-    )
-  const [doc, brief, broker] = await Promise.all([
-    state<DocumentReport>("document"),
-    state<BriefReport>("brief"),
-    state<BrokerReport>("broker"),
-  ])
+  // One snapshot prevents a status poll from straddling the three-report commit.
+  const db = database()
+  const [documents, briefs, brokers, [latest]] = await db.transaction(
+    [
+      ...stages.map((kind) => runQuery(db, reviewId, kind, versions[kind])),
+      db.query(
+        `select a.event,a.detail->>'phase' as phase,a.detail->>'code' as code,
+ a.detail->>'stage' as stage,a.detail->>'versionNumber' as version,
+ a.occurred_at>now()-interval '5 minutes' as recent
+ from tarnfield.audit_events a where a.review_id=$1 and
+ (a.event in ('superflow_progress','superflow_rejected') or a.event like '%_agent_%'
+ or (a.event in ('intake_reviewed','evidence_corrected') and a.detail->>'queueFlow'='true'))
+ order by a.id desc limit 1`,
+        [reviewId]
+      ),
+    ],
+    { isolationLevel: "RepeatableRead", readOnly: true }
+  )
+  const state = <T>(kind: Stage, rows: typeof documents) =>
+    runState<T>(rows[0], staff, kind, versions[kind], !!config)
+  const doc = state<DocumentReport>("document", documents)
+  const brief = state<BriefReport>("brief", briefs)
+  const broker = state<BrokerReport>("broker", brokers)
   if (!doc.canRun)
     throw new IntakeFailure(
       "Refresh the inbox to check the current open review."
@@ -52,11 +70,110 @@ async function snapshot(reviewId: string, staff: Staff) {
   return {
     config,
     status,
+    latest,
     prior: { document: doc.last ?? undefined, brief: brief.last ?? undefined },
   }
 }
+// Enqueue only at the time an assistant saves new, undecided evidence.
+// The marker lives in the same transaction as the review. After a restart,
+// an assistant session can recover their own never-started work.
+export function automationEnabled() {
+  return process.env.TARNFIELD_SUPERFLOW_AUTO === "1" && !!flowConfig()
+}
+
+const waitingSQL = `q.event in ('intake_reviewed','evidence_corrected')
+ and q.detail->>'queueFlow'='true' and ${openReviewSQL}
+ and not exists(select from tarnfield.audit_events a where a.review_id=r.id
+   and (a.event like '%_agent_started' or a.event='superflow_rejected'))`
+
+export async function processQueue(
+  staff: Staff,
+  reviewId?: string,
+  send: typeof fetch = fetch
+) {
+  if (staff.role !== "assistant" || !automationEnabled()) return
+  const todo = await database().query(
+    `select r.id from tarnfield.reviews r
+ join tarnfield.audit_events q on q.review_id=r.id
+ join tarnfield.staff st on st.id=q.actor_id and st.active and st.role='assistant'
+ where q.actor_id=$1 and ($2::uuid is null or r.id=$2)
+ and ${waitingSQL} order by q.id limit 3`,
+    [staff.id, reviewId ?? null]
+  )
+  await Promise.all(
+    todo.map(async ({ id }) => {
+      try {
+        await startFlow(id, staff, send, true)
+      } catch {
+        // Failures after reservation are already logged by startFlow. Never
+        // resubmit an uncertain provider request on a page reload.
+        await database().query(
+          `insert into tarnfield.audit_events(review_id,actor_id,event,detail)
+       select r.id,$2,'superflow_rejected',jsonb_build_object('actor',st.name,'trigger','automatic','code','unreadable')
+       from tarnfield.reviews r join tarnfield.audit_events q on q.review_id=r.id
+       join tarnfield.staff st on st.id=q.actor_id
+       where r.id=$1 and q.actor_id=$2 and ${waitingSQL}`,
+          [id, staff.id]
+        )
+      }
+    })
+  )
+}
+
+// Return only operational metadata. Prompts, raw Lyzr responses, provider
+// identifiers for agents and staff keys never enter this client projection.
+export async function flowHistory(reviewId: string) {
+  if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(reviewId))
+    throw new IntakeFailure("Invalid review reference.")
+  const rows = await database().query(
+    `select r.revision,a.event,a.occurred_at as at,
+ a.detail->>'actor' as actor,a.detail->>'trigger' as trigger,
+ a.detail->>'phase' as phase,a.detail->>'stage' as stage,a.detail->>'code' as code,
+ a.detail->>'executionId' as execution,a.detail->>'versionNumber' as version,
+ a.detail->>'flowRunId' as run,a.occurred_at>now()-interval '5 minutes' as recent
+ from tarnfield.reviews base join tarnfield.reviews r on r.submission_id=base.submission_id
+ join tarnfield.audit_events a on a.review_id=r.id
+ where base.id=$1 and (a.detail ? 'flowRunId' or a.event='superflow_rejected')
+ order by a.id desc`,
+    [reviewId]
+  )
+  return rows.map((row) => ({
+    ...row,
+    at: new Date(row.at).toISOString(),
+    message: row.code ? (errors[row.code] ?? errors.unavailable) : null,
+  }))
+}
+
 export async function flowStatus(reviewId: string, staff: Staff) {
-  return (await snapshot(reviewId, staff)).status
+  const { status, latest } = await snapshot(reviewId, staff)
+  const queued =
+    automationEnabled() &&
+    !!latest?.recent &&
+    ["intake_reviewed", "evidence_corrected"].includes(latest.event)
+  const interrupted =
+    !status.pending &&
+    !queued &&
+    status.completed < 3 &&
+    latest &&
+    (latest.event === "superflow_progress" ||
+      latest.event.endsWith("_started") ||
+      latest.event === "superflow_rejected" ||
+      (automationEnabled() &&
+        ["intake_reviewed", "evidence_corrected"].includes(latest.event)))
+  return {
+    ...status,
+    queued,
+    pending: status.pending || queued,
+    failed: status.failed || !!interrupted,
+    version: latest?.version ?? null,
+    phase: status.pending ? (latest?.phase ?? null) : null,
+    stage: status.pending ? (latest?.stage ?? null) : null,
+    message: latest?.code
+      ? (errors[latest.code] ?? errors.unavailable)
+      : interrupted
+        ? "The run was interrupted. Check the execution history before retrying."
+        : null,
+  }
 }
 
 // The first missing agent's reservation also prevents a parallel manual run.
@@ -74,10 +191,16 @@ const finishSQL = `insert into tarnfield.audit_events(review_id,actor_id,event,d
 export async function startFlow(
   reviewId: string,
   staff: Staff,
-  send: typeof fetch = fetch
+  send: typeof fetch = fetch,
+  automatic = false
 ) {
   const { config, status, prior } = await snapshot(reviewId, staff)
-  if (status.completed === 3 || status.pending) return status
+  if (
+    status.completed === 3 ||
+    status.pending ||
+    (automatic && (status.failed || status.completed > 0))
+  )
+    return status
   if (!config)
     throw new IntakeFailure(
       "Connect the three GPT-6 Sol agents and SuperFlow first."
@@ -100,6 +223,8 @@ export async function startFlow(
     agentId: config.agents[kind].id,
     model: config.agents[kind].model,
     flowRunId: plan.ids[first],
+    trigger: automatic ? "automatic" : "manual",
+    stage: kind,
     inputDigest: createHash("sha256").update(plan.messages[kind]).digest("hex"),
   })
   const [, , reserved] = await db.transaction([
@@ -107,7 +232,7 @@ export async function startFlow(
     db.query("select pg_advisory_xact_lock(hashtextextended($1::text,0))", [
       reviewId,
     ]),
-    db.query(reservationSQL(first), [
+    db.query(reservationSQL(first, automatic), [
       reviewId,
       staff.id,
       JSON.stringify(meta(first)),
@@ -138,21 +263,35 @@ export async function startFlow(
   }
   let result
   try {
-    result = await executeFlow(config, plan, send)
+    result = await executeFlow(config, plan, send, async (progress) => {
+      await finish([
+        {
+          event: "superflow_progress",
+          detail: { ...meta(first), ...progress },
+        },
+      ])
+    })
   } catch (e) {
+    if (e instanceof IntakeFailure) throw e
     const code = e instanceof AgentError ? e.code : "unavailable"
     await finish([
       { event: first + "_agent_failed", detail: { ...meta(first), code } },
     ])
     throw new IntakeFailure(errors[code] ?? errors.unavailable)
   }
-  const { executionId, reports } = result
+  const { executionId, versionId, versionNumber, reports } = result
   // Keep persistence outside the network catch. A lost commit response must
   // never cause a failure event to mask a successfully saved report.
   await finish(
     stages.slice(status.completed).map((kind) => ({
       event: kind + "_agent_completed",
-      detail: { ...meta(kind), executionId, report: reports[kind] },
+      detail: {
+        ...meta(kind),
+        executionId,
+        versionId,
+        versionNumber,
+        report: reports[kind],
+      },
     }))
   )
   return { ...status, completed: 3, failed: false, pending: false }

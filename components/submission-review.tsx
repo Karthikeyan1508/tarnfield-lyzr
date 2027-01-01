@@ -26,7 +26,7 @@ import {
   roleTitles,
   type Decision,
 } from "@/lib/decisions"
-import { ReviewAgents } from "@/components/review-agents"
+import { ReviewAgents, FlowHistory } from "@/components/review-agents"
 import { CaseStatus } from "@/components/case-labels"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -641,6 +641,10 @@ export function SubmissionReview({
                   <li>
                     Broker reference · {file.imported?.reference || "Missing"}
                   </li>
+                  <FlowHistory
+                    key={remote.reviewId}
+                    reviewId={remote.reviewId}
+                  />
                   <ReviewHistory history={remote.history} />
                 </>
               ) : file.imported ? (

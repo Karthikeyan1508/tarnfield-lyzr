@@ -399,7 +399,7 @@ export function CorrectEvidence({
             <FieldDescription>
               {refresh
                 ? "The referral and assignment stay in place. The reviewer must check the new evidence before deciding."
-                : "Saving starts a new review. History keeps the original evidence and approvals. Run the agents again for updated results."}
+                : "Saving starts a new review and keeps earlier evidence and approvals in History. If enabled, SuperFlow sends updated evidence to Lyzr and may use credits."}
             </FieldDescription>
             <Preview data={preview} />
             <div className="flex flex-col gap-1.5 text-sm">

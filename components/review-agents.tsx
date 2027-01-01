@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useEffectEvent, useState } from "react"
 import {
   Empty,
   EmptyHeader,
@@ -30,6 +30,8 @@ import {
   brokerDraft,
   underwritingBrief,
   superflow,
+  superflowHistory,
+  type FlowEvent,
   type FlowStatus,
 } from "@/lib/workspace-client"
 import { actions, type BriefReport, type Reading } from "@/lib/agents/brief"
@@ -324,6 +326,87 @@ function AgentStep<T>({
   )
 }
 
+const stages = {
+  document: "Document intelligence",
+  brief: "Underwriting brief",
+  broker: "Broker correspondence",
+}
+
+export function FlowHistory({ reviewId }: { reviewId: string }) {
+  const [events, setEvents] = useState<FlowEvent[]>()
+  const [error, setError] = useState("")
+  useEffect(() => {
+    let active = true
+    superflowHistory(reviewId)
+      .then((items) => {
+        if (active) setEvents(items)
+      })
+      .catch((e) => {
+        if (active) setError(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [reviewId])
+  if (error) return <p className="text-sm text-destructive">{error}</p>
+  if (!events?.length) return null
+  // The newest event of each attempt gives its outcome. An execution ID is
+  // available from the first progress update, including for failed attempts.
+  const attempts = new Map<string, FlowEvent>()
+  for (const [index, event] of events.entries()) {
+    const id = event.run ?? "rejected-" + index
+    const latest = attempts.get(id)
+    if (!latest) attempts.set(id, { ...event })
+    else if (!latest.execution && event.execution) {
+      latest.execution = event.execution
+      latest.version = event.version
+    }
+  }
+  return (
+    <li className="flex flex-col gap-4">
+      <h3 className="font-heading text-lg font-semibold tracking-tight">
+        SuperFlow history
+      </h3>
+      {Array.from(attempts, ([id, item]) => {
+        const status = item.event.endsWith("_completed")
+          ? "Completed"
+          : item.event.endsWith("_failed") || item.message
+            ? "Failed"
+            : !item.recent
+              ? "Interrupted"
+              : item.stage
+                ? item.phase === "validating"
+                  ? "Validating"
+                  : item.execution
+                    ? "Running"
+                    : "Starting"
+                : "Started"
+        return (
+          <div key={id} className="flex flex-col gap-1.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">{status}</Badge>
+              <span className="font-medium">
+                Revision {item.revision}
+                {item.version ? " · Live v" + item.version : ""}
+              </span>
+            </div>
+            <p className="text-muted-foreground">
+              {item.trigger === "automatic" ? "Automatic" : "Manual"} ·{" "}
+              {item.actor} · {new Date(item.at).toLocaleString()}
+            </p>
+            {item.execution && (
+              <p className="text-xs text-muted-foreground">
+                Execution {item.execution}
+              </p>
+            )}
+            {item.message && <p>{item.message}</p>}
+          </div>
+        )
+      })}
+    </li>
+  )
+}
+
 function SuperFlow({
   reviewId,
   onRefresh,
@@ -334,76 +417,124 @@ function SuperFlow({
   const [state, setState] = useState<FlowStatus>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const [reload, setReload] = useState(0)
+  const [runError, setRunError] = useState("")
+  const refreshReports = useEffectEvent(onRefresh)
   useEffect(() => {
     let active = true
-    superflow(reviewId)
-      .then((s) => {
-        if (active) setState(s)
-      })
-      .catch((e) => {
-        if (active) setError(e.message)
-      })
+    let timer: ReturnType<typeof setTimeout>
+    let waiting = false
+    async function poll() {
+      try {
+        const result = await superflow(reviewId)
+        if (!active) return
+        setState(result)
+        setError("")
+        if (result.pending || busy) {
+          waiting = true
+          timer = setTimeout(poll, 2500)
+        } else if (waiting) refreshReports()
+      } catch (e) {
+        if (active)
+          setError(
+            e instanceof Error ? e.message : "Unable to check SuperFlow."
+          )
+      }
+    }
+    void poll()
     return () => {
       active = false
+      clearTimeout(timer)
     }
-  }, [reviewId])
-  const refresh = !!error || !state || state.pending
+  }, [reviewId, busy, reload])
   async function run() {
     if (busy) return
+    if (error || !state) {
+      setReload((v) => v + 1)
+      return
+    }
+    setRunError("")
     setBusy(true)
-    setError("")
     try {
-      setState(await superflow(reviewId, !refresh))
-      onRefresh()
+      await superflow(reviewId, true)
     } catch (e) {
-      setError(
+      setRunError(
         e instanceof Error
           ? e.message
           : "Check the saved reports before retrying."
       )
-      onRefresh()
     } finally {
       setBusy(false)
+      onRefresh()
     }
   }
+  const pending = busy || state?.pending
   return (
     <Alert>
       <Workflow />
-      <AlertTitle>
-        Lyzr SuperFlow{" "}
+      <AlertTitle className="flex flex-wrap items-center gap-2">
+        Lyzr SuperFlow
+        {state?.version && (
+          <span className="text-xs font-normal text-muted-foreground">
+            Live v{state.version}
+          </span>
+        )}
         {state && (
           <Badge variant="secondary">{state.completed} of 3 saved</Badge>
         )}
       </AlertTitle>
-      <AlertDescription>
+      <AlertDescription className="gap-3">
         <p role="status">
-          {error
-            ? error
-            : busy
-              ? "Checking the review and running any missing steps. Leave this panel open."
-              : !state
-                ? "Checking saved reports…"
-                : state.completed === 3
-                  ? "All three reports are available below. No further agent calls are needed."
-                  : state.pending
-                    ? "A run is in progress. Check its status before starting another."
+          {error ||
+            (!state
+              ? "Checking saved reports…"
+              : state.completed === 3
+                ? "All three reports are available below. Nothing was sent."
+                : state.queued
+                  ? "Queued for automatic review. You can close this panel."
+                  : pending
+                    ? state?.phase === "validating"
+                      ? "Validating citations and saving reports…"
+                      : state?.phase === "running"
+                        ? "Live workflow running. Reports appear together after validation."
+                        : "Checking evidence and starting the workflow…"
                     : !state.configured
-                      ? "Connect SuperFlow on the server to run the agents together."
-                      : "Run the missing steps in order using synthetic evidence. Lyzr may charge credits. No correspondence is sent or decision recorded."}
+                      ? "Connect the three agents and the deployed workflow on the server."
+                      : runError ||
+                        state.message ||
+                        "Run the missing steps in order using synthetic evidence. Lyzr may charge credits. No correspondence is sent or decision recorded.")}
         </p>
-        {(error || (state && state.completed < 3 && state.configured)) && (
-          <Button size="sm" onClick={run} disabled={busy} aria-busy={busy}>
-            {busy
-              ? "Working…"
-              : refresh
+        {pending && (
+          <ol className="flex flex-wrap gap-2" aria-label="Workflow steps">
+            {Object.entries(stages).map(([key, label], i) => (
+              <li key={key}>
+                <Badge
+                  variant={
+                    i < (state?.completed ?? 0) ? "secondary" : "outline"
+                  }
+                >
+                  {i + 1} · {label}
+                </Badge>
+              </li>
+            ))}
+          </ol>
+        )}
+        {!busy &&
+          (error ||
+            (state &&
+              state.completed < 3 &&
+              state.configured &&
+              !state.pending)) && (
+            <Button size="sm" onClick={run}>
+              {error
                 ? "Check workflow status"
-                : state?.failed
+                : state?.failed || runError
                   ? "Retry SuperFlow"
                   : state?.completed
                     ? "Continue SuperFlow"
                     : "Run SuperFlow"}
-          </Button>
-        )}
+            </Button>
+          )}
       </AlertDescription>
     </Alert>
   )
@@ -418,12 +549,12 @@ export function ReviewAgents(props: FollowUpProps) {
     <div className="flex flex-col gap-4">
       {props.role === "assistant" && !props.remote.decision && (
         <SuperFlow
-          key={progress}
+          key={reviewId + progress}
           reviewId={reviewId}
           onRefresh={() => setReports((v) => v + 1)}
         />
       )}
-      <Tabs key={reports} defaultValue="documents" className="gap-5">
+      <Tabs key={reviewId + reports} defaultValue="documents" className="gap-5">
         <TabsList
           aria-label="Review agents"
           className="w-full justify-start overflow-x-auto"
