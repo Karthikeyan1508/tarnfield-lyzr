@@ -23,6 +23,13 @@ export type Member = {
   version: string
 }
 export type Directory = {
+  security: {
+    scanning: boolean
+    rejectedLogins: number
+    limited: number
+    cleanScans: number
+    scanBlocks: number
+  }
   members: Member[]
   history: {
     id: string

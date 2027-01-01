@@ -1,3 +1,4 @@
+import { scanUpload } from "./security.ts"
 import { createHash } from "node:crypto"
 import { amount, readPacket } from "../intake/reader.ts"
 import {
@@ -150,6 +151,7 @@ export async function prepareCorrection(
       !Array.from(file.name).some((ch) => ch.charCodeAt(0) < 32),
     "Choose a shorter, valid filename."
   )
+  await scanUpload(file)
   const bytes = new Uint8Array(await file.arrayBuffer())
   const digest = hash(bytes)
   requireEvidence(

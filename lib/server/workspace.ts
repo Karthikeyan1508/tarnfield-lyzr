@@ -1,3 +1,4 @@
+import { scanUpload } from "./security.ts"
 import { createHash, randomUUID } from "node:crypto"
 import { neon } from "@neondatabase/serverless"
 import {
@@ -9,7 +10,11 @@ import {
 import { NodeHttpHandler } from "@smithy/node-http-handler"
 import { HttpsProxyAgent } from "https-proxy-agent"
 import { parseDate, readPacket } from "../intake/reader.ts"
-import type { Attachment, Packet } from "../intake/model.ts"
+import {
+  checkSelection,
+  type Attachment,
+  type Packet,
+} from "../intake/model.ts"
 import { assess } from "../submissions.ts"
 import { easternDay, guide } from "../../reference/appetite.ts"
 
@@ -202,6 +207,9 @@ export async function persist(
   queueFlow = false,
   receipt?: Receipt
 ) {
+  const problem = checkSelection(files)
+  if (problem) throw new IntakeFailure(problem)
+  for (const file of files) await scanUpload(file)
   let packet: Packet
   try {
     packet = await readPacket(files)

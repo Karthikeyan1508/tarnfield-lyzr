@@ -128,6 +128,8 @@ try {
       await shot("staff-" + width)
       await dialog.getByRole("tab", { name: "Access history" }).click()
       await dialog.getByText("Most recent 50 staff changes").waitFor()
+      await dialog.getByText("Security activity").waitFor()
+      await shot("security-" + width)
       await dialog.getByRole("tab", { name: "Staff", exact: true }).click()
       await dialog.getByRole("button", { name: "Add staff" }).click()
       const create = dialog.getByRole("button", {

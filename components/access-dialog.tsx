@@ -494,6 +494,41 @@ export function AccessDialog({
               )}
             </TabsContent>
             <TabsContent value="log">
+              <Alert className="mb-4">
+                <AlertTitle>Security activity</AlertTitle>
+                <AlertDescription className="flex flex-col gap-2">
+                  <p>
+                    {directory.security.scanning
+                      ? "Upload scanning required · Local ClamAV"
+                      : "Upload scanning off · Synthetic files only"}
+                  </p>
+                  <dl className="w-full divide-y">
+                    {[
+                      ["Failed sign-ins", directory.security.rejectedLogins],
+                      ["Requests limited", directory.security.limited],
+                      ["Scans passed", directory.security.cleanScans],
+                      [
+                        "Scans blocked or unavailable",
+                        directory.security.scanBlocks,
+                      ],
+                    ].map(([title, count]) => (
+                      <div
+                        key={title}
+                        className="flex items-baseline justify-between gap-4 py-1.5"
+                      >
+                        <dt>{title}</dt>
+                        <dd className="text-sm font-semibold text-foreground tabular-nums">
+                          {count}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p>
+                    Counts cover this server process since startup. Refresh to
+                    update.
+                  </p>
+                </AlertDescription>
+              </Alert>
               <p className="text-xs text-muted-foreground">
                 Most recent 50 staff changes
               </p>

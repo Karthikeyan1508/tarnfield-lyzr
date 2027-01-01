@@ -1,3 +1,4 @@
+import { scanUpload } from "./security.ts"
 import { createHash, randomUUID } from "node:crypto"
 import PostalMime, { addressParser } from "postal-mime"
 import { z } from "zod"
@@ -35,6 +36,7 @@ export async function unpack(file: File) {
       file.size <= 22 * 1024 * 1024,
     "Choose one synthetic .eml message up to 22 MB."
   )
+  await scanUpload(file)
   const bytes = new Uint8Array(await file.arrayBuffer())
   const mail = await PostalMime.parse(bytes, {
     forceRfc822Attachments: true,
@@ -84,6 +86,7 @@ export async function unpack(file: File) {
   )
   const problem = checkSelection([...files, note])
   requireMail(!problem, problem ?? "Check the email files.")
+  for (const attachment of files) await scanUpload(attachment)
   const messageId = mail.messageId ?? null
   requireMail(
     headers("message-id").length <= 1 &&

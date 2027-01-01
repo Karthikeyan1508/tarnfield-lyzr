@@ -21,10 +21,13 @@ const browser = await chromium.launch({
   headless: true,
 })
 try {
-  await app.prepare()
-  server.listen(0, "127.0.0.1")
-  await once(server, "listening")
-  const origin = "http://127.0.0.1:" + server.address().port
+  let origin = "https://tarnfield-lyzr.onrender.com"
+  if (!process.argv.includes("--hosted")) {
+    await app.prepare()
+    server.listen(0, "127.0.0.1")
+    await once(server, "listening")
+    origin = "http://127.0.0.1:" + server.address().port
+  }
   for (const [name, ref, width] of [
     ["Birchway Office Supply", "TF-1047", 1280],
     ["Cedar Books LLC", "TF-1043", 375],
@@ -73,13 +76,11 @@ try {
     const click = (name) =>
       page.getByRole("button", { name, exact: true }).click({ timeout: 12000 })
     await click("New submission")
-    await page
-      .locator("#packet-files")
-      .setInputFiles({
-        name: ref + ".pdf",
-        mimeType: "application/pdf",
-        buffer: pdfFixture(Buffer.from(jpeg, "base64")),
-      })
+    await page.locator("#packet-files").setInputFiles({
+      name: ref + ".pdf",
+      mimeType: "application/pdf",
+      buffer: pdfFixture(Buffer.from(jpeg, "base64")),
+    })
     await click("Read documents")
     await click("Read scan with OCR")
     const dialog = page.getByRole("dialog")
@@ -111,6 +112,8 @@ try {
   }
 } finally {
   await browser.close()
-  server.close()
-  await app.close()
+  if (server.listening) {
+    server.close()
+    await app.close()
+  }
 }

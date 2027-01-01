@@ -1,3 +1,4 @@
+import { securitySnapshot } from "./security.ts"
 import { randomBytes, createHash } from "node:crypto"
 import { z } from "zod"
 import { staffRoles, type Directory } from "../access.ts"
@@ -47,7 +48,7 @@ export async function directory(): Promise<Directory> {
     ],
     { isolationLevel: "RepeatableRead", readOnly: true }
   )
-  return { members, history } as Directory
+  return { members, history, security: securitySnapshot() } as Directory
 }
 
 // Serialize updates for each target, including sign-in and revocation.

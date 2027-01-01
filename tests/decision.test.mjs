@@ -971,3 +971,13 @@ test("staff administration is explicit, audited, and separate from underwriting"
     /Append a new record/
   )
 })
+
+test("rate-limited login returns retry guidance while session reads remain independent", async () => {
+  const { retryAfter } = await import("../lib/server/security.ts")
+  for (let i = 0; i < 60; i++) retryAfter("login")
+  const limited = await post(null, {}, "login")
+  assert.equal(limited.status, 429)
+  assert.ok(Number(limited.headers.get("Retry-After")) > 0)
+  assert.match(limited.headers.get("Cache-Control"), /no-store/)
+  assert.equal((await post(null, {}, "session")).status, 401)
+})

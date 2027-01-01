@@ -1,3 +1,4 @@
+import { rejectedLogin, retryAfter, ScanFailure } from "@/lib/server/security"
 import { directory, manageStaff } from "@/lib/server/staff-admin"
 import {
   currentStaff,
@@ -115,10 +116,25 @@ export async function POST(req: NextRequest) {
                   : 1024)
     )
       return json({ error: "Invalid request size." }, 413)
+    const limited = (seconds: number) =>
+      NextResponse.json(
+        { error: "Too many requests. Try again in " + seconds + " seconds." },
+        { status: 429, headers: { ...headers, "Retry-After": String(seconds) } }
+      )
+    if (op === "login") {
+      const wait = retryAfter(op)
+      if (wait) return limited(wait)
+      if (!length) return json({ error: "Include a staff access key." }, 400)
+    }
     const key = op === "login" ? (await req.text()).trim() : ""
     const staff =
       op === "login" ? await authenticate(key) : await currentStaff(previous)
+    if (!staff && op === "login") rejectedLogin()
     if (!staff) return json({ error: "Sign in with an active staff key." }, 401)
+    if (op !== "login") {
+      const wait = retryAfter(op, staff.id)
+      if (wait) return limited(wait)
+    }
     const expected = req.headers.get("x-tarnfield-staff")
     if (expected && expected !== staff.id)
       return json(
@@ -375,7 +391,7 @@ export async function POST(req: NextRequest) {
     }
     return json({ error: "Unsupported action." }, 400)
   } catch (error) {
-    if (error instanceof IntakeFailure)
+    if (error instanceof IntakeFailure || error instanceof ScanFailure)
       return json({ error: error.message }, 422)
     const e = error as {
       name?: string
