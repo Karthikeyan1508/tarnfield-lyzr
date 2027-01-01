@@ -1,3 +1,4 @@
+import type { Operations, CaseFilter } from "./operations"
 import type { Decision, Reviewer } from "./decisions"
 import type { BrokerState } from "./agents/broker"
 import type { BriefState } from "./agents/brief"
@@ -47,6 +48,7 @@ async function request(op: string, body?: BodyInit) {
     signal:
       op === "superflow-status" ||
       op === "superflow-history" ||
+      op.startsWith("operations&") ||
       op === "workflow-monitor" ||
       op === "workflow-case"
         ? AbortSignal.timeout(20000)
@@ -148,6 +150,16 @@ export type WorkflowOverview = {
   automatic: boolean
   limited: boolean
   runs: WorkflowAttempt[]
+}
+export async function loadOperations(
+  filter: CaseFilter,
+  page: number
+): Promise<Operations> {
+  return (
+    await request(
+      "operations&" + new URLSearchParams({ filter, page: String(page) })
+    )
+  ).json()
 }
 export async function loadWorkflows(): Promise<WorkflowOverview> {
   return (await request("workflow-monitor")).json()

@@ -14,6 +14,7 @@ const operations = new Set([
   "logout",
   "superflow-status",
   "superflow-history",
+  "operations",
   "workflow-monitor",
   "workflow-case",
   "document-status",
@@ -99,6 +100,115 @@ try {
     await page
       .getByRole("menuitemradio", { name: new RegExp("^" + label) })
       .click()
+  }
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: width > 600 ? 960 : 850 })
+    step = "operations overview " + width
+    await navigate("Operations", width)
+    const table = page.getByRole("table", { name: "Operations submissions" })
+    const review = (n) =>
+      page.getByRole("button", { name: new RegExp("^Review IN-" + n + " ") })
+    await table.waitFor()
+    await review(1).waitFor()
+    await review(2).waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    const screenshot = async (suffix) => {
+      if (process.env.TARNFIELD_SHOTS)
+        await page.screenshot({
+          path: join(
+            process.env.TARNFIELD_SHOTS,
+            "operations-" + width + suffix + ".png"
+          ),
+          fullPage: true,
+          animations: "disabled",
+        })
+    }
+    await screenshot("")
+    assert.equal(
+      await table.evaluate(
+        (t) =>
+          t.scrollWidth > t.parentElement.clientWidth + 1 ||
+          document.documentElement.scrollWidth > innerWidth + 1
+      ),
+      false
+    )
+    assert.equal(
+      (await page
+        .locator('[data-slot="chart"] svg.recharts-surface')
+        .count()) >= 1,
+      true
+    )
+    if (width === 1440) {
+      step = "operations chart and refresh"
+      await page.getByRole("button", { name: /^Metric ·/ }).click()
+      await page.getByRole("menuitemradio", { name: "Turnaround" }).click()
+      await page.getByText(/Average time to a final decision/).waitFor()
+      await page.getByRole("button", { name: /^Period ·/ }).click()
+      await page.getByRole("menuitemradio", { name: "30 days" }).click()
+      await page.getByRole("button", { name: "Period · 30 days" }).waitFor()
+      fixtures.set("operations", (route) =>
+        route.fulfill({ status: 503, json: { error: "Offline" } })
+      )
+      const refresh = page.getByRole("button", { name: "Refresh", exact: true })
+      await refresh.click()
+      await text("Operations could not be refreshed.").waitFor()
+      assert(await review(1).isDisabled())
+      fixtures.delete("operations")
+      await refresh.click()
+      await review(1).waitFor()
+      await text("Operations could not be refreshed.").waitFor({
+        state: "hidden",
+      })
+      await page.keyboard.press("d")
+      await screenshot("-theme")
+      await page.keyboard.press("d")
+    }
+    for (const [id, label] of [
+      [1, "Awaiting evidence"],
+      [2, "Ready for review"],
+    ]) {
+      step = "operations " + label + " " + width
+      await page
+        .getByRole("button", { name: new RegExp("^" + label + " ") })
+        .click()
+      await page
+        .getByRole("button", { name: "Case group · " + label })
+        .waitFor()
+      await review(id).waitFor()
+      assert.equal(await review(3 - id).count(), 0)
+      await review(id).click()
+      const sheet = page.getByRole("dialog")
+      await sheet
+        .getByText(id === 1 ? "Birchway Office Supply" : "Cedar Books LLC", {
+          exact: true,
+        })
+        .first()
+        .waitFor()
+      assert.equal(await tab("Review").getAttribute("aria-selected"), "true")
+      await page.keyboard.press("Escape")
+      await sheet.waitFor({ state: "hidden" })
+    }
+    step = "operations referral history " + width
+    await page.getByRole("button", { name: /^Referral history/ }).click()
+    await review(3).waitFor()
+    await review(4).waitFor()
+    await table
+      .getByText("Quote recorded", { exact: true })
+      .first()
+      .waitFor({ state: "attached" })
+    await table
+      .getByText("Declined", { exact: true })
+      .first()
+      .waitFor({ state: "attached" })
+    await page.getByRole("button", { name: /^Case group ·/ }).click()
+    await page.getByRole("menuitemradio", { name: "All submissions" }).click()
+    await review(1).waitFor()
+    await navigate("Open", width)
+    console.log(
+      "PASS operations",
+      width,
+      "both originals, referral outcomes, filters and layout"
+    )
   }
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: width > 600 ? 960 : 850 })

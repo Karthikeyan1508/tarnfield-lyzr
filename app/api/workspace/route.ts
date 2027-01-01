@@ -1,5 +1,6 @@
 import { after, NextRequest, NextResponse } from "next/server"
 import { touch } from "@/lib/server/worker-signal"
+import { operations } from "@/lib/server/operations"
 import { workflowMonitor } from "@/lib/server/workflow-monitor"
 import {
   type Staff,
@@ -111,6 +112,15 @@ export async function POST(req: NextRequest) {
           maxAge: 28800,
         })
       return res
+    }
+    if (op === "operations") {
+      const params = req.nextUrl.searchParams
+      return json(
+        await operations(
+          params.get("filter") ?? "all",
+          Number(params.get("page") ?? 0)
+        )
+      )
     }
     if (op === "workflow-monitor") return json(await workflowMonitor())
     if (op === "workflow-case") {

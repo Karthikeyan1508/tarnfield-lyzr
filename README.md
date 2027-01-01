@@ -183,6 +183,19 @@ The Render pilot uses a single free Node web service in Ohio with the Phase 4.3 
 - **Workflows** slows refreshes for long waits and pauses after five minutes without interaction or recent activity. Use **Refresh** or return to the tab to resume. This only pauses display updates. The Agent tab also suspends status polling when hidden.
 - Run `node --test tests/worker-signal.test.mjs tests/superflow.test.mjs` to simulate both cases waiting 20 minutes, inactive staff, competing claims, known executions and uncertain starts. Follow the Phase 4.2 browser checks to test warnings, pause and resume without sending new submissions.
 
+## Phase 5 · Underwriting operations
+
+Sign in and select **Operations** in the sidebar or mobile queue menu. The dashboard is available to all active staff, including read-only compliance users. It uses the existing Neon connection. No new database objects, credentials, Lyzr calls or background service are required. Synthetic submissions, including labelled test copies, count individually.
+
+- **All submissions** counts each inbox number once, using the latest evidence and the original decision chain. Select a total or outcome to inspect its cases, eight per page. The arrow opens the latest review with the existing role controls. The snapshot refreshes on entry, explicit refresh, case filtering, paging and return from review. No dashboard polling runs in the background.
+- **Awaiting evidence** includes holds and currently expired open loss reports. **Ready for review** means a human can review the evidence, including referral-only guide exceptions. **Pending referrals** stay separate even when evidence expires. The expired filter includes unresolved referrals. The pilot defines no general review deadline. Property conflicts indicate a need for confirmation and make no claim that anyone contacted the broker.
+- **Daily activity** uses Eastern calendar days, including today. Choose 7, 14 or 30 days for that chart alone. Turnaround runs from receipt to final human quote or decline, including time spent on referral. Days with no decisions have no average. A recorded quote does not imply a policy was issued.
+- **Open property value** sums each unresolved submission's reconciled amount once, including pending referrals. Repeated locations in a single state contribute once. Multi-state totals stay together because the saved review has no validated allocation by state. Conflicting or missing amounts contribute nothing.
+- **Reviewer workload** counts current assignments and final decisions by the person responsible. Open **Referral history** for the original reason. The latest resolution replaces the pending assignment in these counts.
+- **Lyzr SuperFlow** counts each attempt once using the workflow monitor's status rules without its display limit. The completion rate divides completed attempts by completed, failed and interrupted attempts combined. Active attempts are separate. A recovery is its own attempt.
+
+Run `node --test tests/operations.test.mjs tests/decision.test.mjs` for isolated database and authorization checks. The Phase 4.2 browser suite also checks Operations against the shared synthetic pilot records, including the original Birchway and Cedar cases and their labelled referral copies.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.

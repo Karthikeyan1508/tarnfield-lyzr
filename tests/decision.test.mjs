@@ -76,6 +76,23 @@ const choose = ({ reviewId }, action = "quote") => ({
 })
 const rows = async (query, params = []) => (await db.query(query, params)).rows
 
+test("operations requires an active session and does not cache or expose staff credentials", async () => {
+  assert.equal((await post(null, {}, "operations")).status, 401)
+  assert.equal(
+    (await post("assistant", {}, "operations&filter=nope")).status,
+    422
+  )
+  for (const role of ["assistant", "compliance", "senior", "underwriter"]) {
+    const res = await post(role, {}, "operations")
+    assert.equal(res.status, 200)
+    assert.match(res.headers.get("cache-control"), /no-store/)
+    const data = await res.json()
+    assert.equal(data.total, 2)
+    assert.equal(data.conflicts, 1)
+    assert.ok(!JSON.stringify(data).includes(people[role].key))
+  }
+})
+
 test("the decision API rejects unauthenticated, unauthorized and malformed requests", async () => {
   const valid = choose(cedar)
   assert.equal((await post(null, valid)).status, 401)
@@ -278,6 +295,8 @@ async function saved(response) {
 test("corrected Birchway keeps the initial referral and requires the current independent assignee", async () => {
   const corrected = (await listInbox()).find((row) => row.remote.revision === 2)
   const review = await variation({}, {}, corrected.remote.reviewId)
+  const { operations } = await import("../lib/server/operations.ts")
+  const before = await operations()
   const initial = await saved(
     await post("underwriter", choose(review, "refer"))
   )
@@ -339,6 +358,15 @@ test("corrected Birchway keeps the initial referral and requires the current ind
     await referral("cuo", review, second.events[1].id, assign("senior"))
   )
   assert.equal((await referral("senior", review, id, quote)).status, 422)
+  const assigned = await operations("refer")
+  assert.equal(assigned.refer, before.refer + 1)
+  assert.equal(assigned.referred, before.referred + 1)
+  assert.equal(assigned.turnaround, before.turnaround)
+  assert.ok(
+    assigned.reviewers.some(
+      (x) => x.name === people.senior.name && x.pending > 0
+    )
+  )
   const latest = third.events[2].id
   const results = await Promise.all(
     [quote, decline].map((change) => referral("senior", review, latest, change))
@@ -355,6 +383,21 @@ test("corrected Birchway keeps the initial referral and requires the current ind
   const final = record.remote.decision
   assert.equal(final.actorId, people.underwriter.id)
   assert.equal(final.action, "refer")
+  const resolved = await operations("referred")
+  assert.equal(resolved.refer, before.refer)
+  assert.equal(
+    resolved.quote + resolved.decline,
+    before.quote + before.decline + 1
+  )
+  assert.equal(resolved.referred, assigned.referred)
+  assert.ok(
+    resolved.cases.some(
+      (c) =>
+        c.id === record.id &&
+        c.reason === reason &&
+        c.stage === final.events[3].action
+    )
+  )
   assert.equal(final.events.length, 4)
   assert.equal(final.events[3].event, "referral_resolved")
   assert.equal(final.events[3].actorId, people.senior.id)

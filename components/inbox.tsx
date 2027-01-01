@@ -1,7 +1,9 @@
 "use client"
 
+import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
 import {
+  ChartNoAxesCombined,
   Workflow,
   CircleAlert,
   Inbox as InboxIcon,
@@ -74,6 +76,11 @@ import {
   type Submission,
   type Verification,
 } from "@/lib/submissions"
+
+const OperationsDashboard = dynamic(
+  () => import("@/components/operations-dashboard"),
+  { loading: () => <p role="status">Loading operations…</p> }
+)
 
 function SearchBox({
   query,
@@ -391,9 +398,16 @@ export function Inbox({
       rows: decided,
     },
   ]
+  const operations = !!staff && tab === "operations"
   const monitoring = !!staff && tab === "workflows"
   const navigation = staff
     ? [
+        {
+          id: "operations",
+          name: "Operations",
+          icon: ChartNoAxesCombined,
+          rows: [],
+        },
         ...groups,
         { id: "workflows", name: "Workflows", icon: Workflow, rows: [] },
       ]
@@ -455,7 +469,7 @@ export function Inbox({
               <DropdownMenuRadioItem value={id} key={id} closeOnClick>
                 <Icon />
                 {name}
-                {id !== "workflows" && (
+                {id !== "workflows" && id !== "operations" && (
                   <span className="ml-auto text-xs tabular-nums">
                     {rows.length}
                   </span>
@@ -467,6 +481,14 @@ export function Inbox({
       </DropdownMenu>
     </div>
   )
+  const showRecord = (file: Imported, showHistory = false) => {
+    setImports((previous) => [
+      file,
+      ...previous.filter((f) => f.id !== file.id),
+    ])
+    setHistory(showHistory)
+    setSelected(file.id)
+  }
   const reset = () => {
     setQuery("")
     setTab("all")
@@ -492,7 +514,7 @@ export function Inbox({
               <TabsTrigger value={id} key={id} aria-label={name}>
                 <Icon />
                 {id === "all" && staff ? "Open cases" : name}
-                {id !== "workflows" && (
+                {id !== "workflows" && id !== "operations" && (
                   <span className="ml-auto text-xs text-muted-foreground tabular-nums">
                     {rows.length}
                   </span>
@@ -501,19 +523,19 @@ export function Inbox({
             ))}
           </TabsList>
         </aside>
-        {monitoring ? (
-          <TabsContent value="workflows" className="min-w-0">
-            <WorkflowMonitor
-              query={query}
-              open={(file, showHistory) => {
-                setImports((previous) => [
-                  file,
-                  ...previous.filter((f) => f.id !== file.id),
-                ])
-                setHistory(showHistory)
-                setSelected(file.id)
-              }}
+        {operations ? (
+          <TabsContent value="operations" className="min-w-0">
+            <OperationsDashboard
+              open={showRecord}
+              reviewing={!!current}
+              workflows={() => selectGroup("workflows")}
             >
+              {mobileQueue}
+            </OperationsDashboard>
+          </TabsContent>
+        ) : monitoring ? (
+          <TabsContent value="workflows" className="min-w-0">
+            <WorkflowMonitor query={query} open={showRecord}>
               <SearchBox query={query} change={setQuery} />
               {mobileQueue}
             </WorkflowMonitor>

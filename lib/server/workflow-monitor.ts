@@ -5,9 +5,7 @@ import { automationEnabled, waitingSQL } from "./superflow-runs.ts"
 
 // Start from attempts, never from completed stages. A three-report commit
 // must count once. Unclaimed queue markers disappear on first reservation.
-export async function workflowMonitor() {
-  const rows = await database().query(`
- with attempts as (
+export const workflowActivitySQL = `attempts as (
  select q.id, q.review_id, q.actor_id, q.occurred_at, q.event,
  q.detail->>'flowRunId' as run, q.detail->>'trigger' as trigger,
  r.submission_id, r.revision, (${openReviewSQL}) as eligible
@@ -34,7 +32,11 @@ export async function workflowMonitor() {
    and (e.detail->>'flowRunId'=a.run or e.id=a.id)
    order by e.id desc limit 1
  ) last_event on true
- )
+ )`
+
+export async function workflowMonitor() {
+  const rows = await database().query(`
+ with ${workflowActivitySQL}
  select *,now() as observed from activity
  order by (status in ('running','queued')) desc, updated desc, id::bigint desc limit 101`)
   const worker =
