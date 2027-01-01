@@ -1,8 +1,14 @@
 "use client"
 
 import { useState } from "react"
-import { FileCheck2, ClipboardCheck, TriangleAlert } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import {
+  FileCheck2,
+  ClipboardCheck,
+  TriangleAlert,
+  Upload,
+  X,
+} from "lucide-react"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
@@ -28,7 +34,12 @@ import {
   previewCorrection,
   saveCorrection,
 } from "@/lib/workspace-client"
-import type { Imported, CorrectionPreview, Revision } from "@/lib/intake/model"
+import {
+  checkSelection,
+  type Imported,
+  type CorrectionPreview,
+  type Revision,
+} from "@/lib/intake/model"
 import { usd } from "@/lib/submissions"
 
 export type FollowUpProps = {
@@ -176,7 +187,13 @@ function Preview({ data }: { data: CorrectionPreview }) {
   )
 }
 
-export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
+export function CorrectEvidence({
+  remote,
+  role,
+  applicant,
+  reference,
+  onSaved,
+}: FollowUpProps & { applicant: string; reference?: string }) {
   const [open, setOpen] = useState(false)
   const [file, setFile] = useState<File>()
   const [reason, setReason] = useState("")
@@ -184,6 +201,15 @@ export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const refresh = remote.decision?.action === "refer"
+  const reply = file?.name.toLowerCase().endsWith(".txt")
+  const fileProblem =
+    file &&
+    (checkSelection([file]) ||
+      (refresh && !/\.pdf$/i.test(file.name)
+        ? "Choose a loss history PDF."
+        : reply && file.size > 16384
+          ? "The broker reply must be 16 KB or smaller."
+          : ""))
   if (role !== "assistant") return null
   function reset() {
     setFile(undefined)
@@ -192,7 +218,7 @@ export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
     setError("")
   }
   async function submit() {
-    if (!file || !reason.trim() || busy) return
+    if (!file || fileProblem || !reason.trim() || busy) return
     const form = new FormData()
     form.set("file", file)
     form.set("reason", reason)
@@ -230,8 +256,8 @@ export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
         <FileCheck2 data-icon="inline-start" />
         {refresh ? "Refresh loss report" : "Add corrected evidence"}
       </DialogTrigger>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+      <DialogContent className="gap-4 sm:max-w-[35rem] sm:gap-6">
+        <DialogHeader className="gap-2 pb-4 sm:gap-3 sm:pb-5">
           <DialogTitle>
             {refresh
               ? preview
@@ -241,69 +267,154 @@ export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
                 ? "Verify the correction"
                 : "Add corrected evidence"}
           </DialogTitle>
-          <DialogDescription>
-            {refresh
-              ? "Synthetic files only. Saving adds a revision to the same referral. The assigned reviewer must check the new evidence before deciding."
-              : preview
-                ? "Saving creates a new review. Originals and approvals stay in History. Agent results must be regenerated for the new review."
-                : "Synthetic files only. Preview one corrected document for this case before saving. No agent runs automatically."}
+          <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-1 leading-5 wrap-anywhere">
+            {reference && <Badge variant="secondary">{reference}</Badge>}
+            {applicant}
           </DialogDescription>
         </DialogHeader>
-        <FieldGroup className={preview ? "hidden" : undefined}>
-          <Field>
-            <FieldLabel htmlFor="replacement">
+        <FieldGroup className={preview ? "hidden" : "gap-5"}>
+          <Field className="gap-2">
+            {file ? (
+              <p className="font-semibold">
+                {refresh ? "Updated loss history PDF" : "Selected document"}
+              </p>
+            ) : (
+              <FieldLabel htmlFor="replacement" className="font-semibold">
+                {refresh ? "Updated loss history PDF" : "Replacement file"}
+              </FieldLabel>
+            )}
+            {file ? (
+              <div className="flex items-center gap-3 rounded-lg border bg-muted/40 p-3">
+                <FileCheck2
+                  className="size-5 shrink-0 text-muted-foreground"
+                  aria-hidden
+                />
+                <div className="min-w-0 flex-1" role="status">
+                  <p className="font-medium wrap-anywhere">{file.name}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {file.size < 1024
+                      ? file.size + " bytes"
+                      : Math.ceil(file.size / 1024) + " KB"}
+                  </p>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Remove file"
+                  disabled={busy}
+                  onClick={() => {
+                    setFile(undefined)
+                    setError("")
+                  }}
+                >
+                  <X />
+                </Button>
+              </div>
+            ) : (
+              <div className="relative flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-input bg-muted/30 px-3 py-3 text-center transition-colors focus-within:ring-2 focus-within:ring-ring hover:bg-muted/70 sm:py-5">
+                <div
+                  className="flex flex-wrap items-center justify-center gap-2.5"
+                  aria-hidden
+                >
+                  <span
+                    className={buttonVariants({
+                      variant: "outline",
+                      size: "sm",
+                    })}
+                  >
+                    <Upload data-icon="inline-start" />
+                    Choose file
+                  </span>
+                  <span className="hidden text-sm text-muted-foreground min-[380px]:inline">
+                    or drop it here
+                  </span>
+                </div>
+                <p
+                  id="file-limits"
+                  className="text-[0.8125rem] leading-5 text-muted-foreground"
+                >
+                  <span className="whitespace-nowrap">
+                    {refresh ? "PDF" : "PDF or XLSX"} up to 5 MB
+                  </span>
+                  {!refresh && (
+                    <>
+                      <span className="hidden sm:inline"> · </span>
+                      <span className="block whitespace-nowrap sm:inline">
+                        UTF-8 TXT up to 16 KB
+                      </span>
+                    </>
+                  )}
+                </p>
+                <Input
+                  id="replacement"
+                  type="file"
+                  className="absolute inset-0 h-full cursor-pointer opacity-0 file:cursor-pointer"
+                  aria-describedby="file-limits file-guidance"
+                  accept={refresh ? ".pdf" : ".pdf,.xlsx,.txt"}
+                  disabled={busy}
+                  onChange={(e) => {
+                    setFile(e.target.files?.[0])
+                    setError("")
+                  }}
+                />
+              </div>
+            )}
+            <FieldDescription
+              id="file-guidance"
+              className="text-[0.8125rem] leading-5"
+            >
               {refresh
-                ? "Updated loss history PDF"
-                : "Corrected document or broker confirmation"}
-            </FieldLabel>
-            <Input
-              id="replacement"
-              type="file"
-              accept={refresh ? ".pdf" : ".pdf,.xlsx,.txt"}
-              disabled={busy}
-              onChange={(e) => {
-                setFile(e.target.files?.[0])
-                setError("")
-              }}
-            />
-            <FieldDescription>
-              {refresh
-                ? "Include the same applicant, reference and coverage, with five continuous years of history issued within 90 days. Maximum 5 MB."
-                : "Use a revised application or loss history PDF, a Locations workbook, or a UTF-8 TXT confirmation. Include the same submission reference. Maximum 5 MB for PDF or XLSX and 16 KB for TXT."}
+                ? "Match the applicant, reference and coverage. Include five continuous years of history issued within 90 days."
+                : reply
+                  ? "Check the sender independently. Match the From and Subject headers and include one confirmation line, such as “Confirmed property value: $10,800,000”."
+                  : "Match the case reference on the application, loss report, Locations workbook or broker reply."}
             </FieldDescription>
-            {!refresh &&
-              (!file || file.name.toLowerCase().endsWith(".txt")) && (
-                <FieldDescription>
-                  For a property dispute, the reply must include matching From
-                  and Subject headers and one line such as “Confirmed property
-                  value: $10,800,000”. Check the sender independently.
-                </FieldDescription>
-              )}
+            {fileProblem && <Failure message={fileProblem} />}
           </Field>
-          <Field>
-            <FieldLabel htmlFor="correction-reason">
-              Verification reason
-            </FieldLabel>
+          <Field className="gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <FieldLabel htmlFor="correction-reason" className="font-semibold">
+                Verification reason
+              </FieldLabel>
+              <span
+                aria-hidden
+                className="text-xs text-muted-foreground tabular-nums"
+              >
+                {reason.length} / 800
+              </span>
+            </div>
             <Textarea
               id="correction-reason"
+              className="max-h-44 min-h-20 resize-y leading-relaxed sm:min-h-24"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               disabled={busy}
               maxLength={800}
-              placeholder="Explain what changed and how you checked the source."
+              placeholder="What changed, and how did you verify it?"
             />
           </Field>
         </FieldGroup>
         {preview && (
           <>
+            <FieldDescription>
+              {refresh
+                ? "The referral and assignment stay in place. The reviewer must check the new evidence before deciding."
+                : "Saving starts a new review. History keeps the original evidence and approvals. Run the agents again for updated results."}
+            </FieldDescription>
             <Preview data={preview} />
-            <p className="text-sm wrap-anywhere">
-              Verification reason · {reason}
-            </p>
+            <div className="flex flex-col gap-1.5 text-sm">
+              <p className="font-semibold">Verification reason</p>
+              <p className="leading-relaxed wrap-anywhere whitespace-pre-wrap">
+                {reason}
+              </p>
+            </div>
           </>
         )}
         {error && <Failure message={error} />}
-        <DialogFooter>
+        <DialogFooter className="gap-2">
+          <span className="text-center text-xs text-muted-foreground sm:mr-auto">
+            Synthetic files only
+          </span>
           {preview ? (
             <Button
               variant="outline"
@@ -322,7 +433,7 @@ export function CorrectEvidence({ remote, role, onSaved }: FollowUpProps) {
           )}
           <Button
             onClick={submit}
-            disabled={busy || !file || !reason.trim()}
+            disabled={busy || !file || !!fileProblem || !reason.trim()}
             aria-busy={busy}
           >
             {busy

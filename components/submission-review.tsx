@@ -256,28 +256,21 @@ function Broker({ file }: { file: Submission }) {
     match?.[2].trim() ?? (/^[^<>\s]+@[^<>\s]+$/.test(sender) ? sender : "")
   const name = match?.[1].trim() ?? (email ? "" : sender)
   return (
-    <div className="flex min-w-0 items-start gap-3 md:border-l md:pl-6">
-      <Mail
-        aria-hidden
-        className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-      />
-      <div className="min-w-0 wrap-anywhere">
-        <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-          Broker
+    <div className="flex min-w-0 flex-col gap-1.5 text-sm wrap-anywhere md:border-l md:pl-6">
+      <p className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="text-muted-foreground">Broker</span>
+        {name && <span className="font-semibold">{name}</span>}
+        {!name && !email && <span>Unknown</span>}
+      </p>
+      {email && (
+        <p className="flex items-start gap-2 text-muted-foreground">
+          <Mail aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span className="min-w-0">{email}</span>
         </p>
-        {name && <p className="mt-1.5 text-base font-medium">{name}</p>}
-        {email && (
-          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            {email}
-          </p>
-        )}
-        {!file.imported && (
-          <p className="mt-1 text-sm text-muted-foreground">
-            Summit Insurance Brokers
-          </p>
-        )}
-        {!email && !name && <p className="mt-1">Broker unknown</p>}
-      </div>
+      )}
+      {!file.imported && (
+        <p className="text-muted-foreground">Summit Insurance Brokers</p>
+      )}
     </div>
   )
 }
@@ -421,18 +414,27 @@ function Review({
             : result.finding === "CUO_REVIEW"
               ? "Above $50M, only the Chief Underwriting Officer may quote."
               : result.finding === "REFERRAL_REQUIRED"
-                ? "A guide exception requires a human referral. No referral has been made."
+                ? "This operation falls outside the guide. An underwriter must refer the case for independent review."
                 : "All required evidence is present. The requested limits are within the demo guide."
   return (
     <div className="flex flex-col gap-8">
       {!decision && (
         <Alert
           role="status"
+          className="gap-y-1 rounded-lg border-0 px-4 py-3.5"
           variant={file.held || result.requiresReferral ? "attention" : "ready"}
         >
-          {file.held ? <CircleAlert /> : <ClipboardCheck />}
-          <AlertTitle>{file.action}</AlertTitle>
-          <AlertDescription>{summary}</AlertDescription>
+          {file.held || result.requiresReferral ? (
+            <CircleAlert />
+          ) : (
+            <ClipboardCheck />
+          )}
+          <AlertTitle className="leading-5 text-foreground">
+            {result.finding === "REFERRAL_REQUIRED"
+              ? "Referral required"
+              : file.action}
+          </AlertTitle>
+          <AlertDescription className="leading-5">{summary}</AlertDescription>
         </Alert>
       )}
       {conflict && (
@@ -522,9 +524,7 @@ export function SubmissionReview({
     <SheetContent className="gap-0 overflow-hidden data-[side=right]:h-dvh data-[side=right]:w-full data-[side=right]:sm:max-w-[52rem]">
       <SheetHeader className="shrink-0 px-5 py-4 pr-16 sm:px-9 sm:py-5 sm:pr-20">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="font-mono text-sm font-medium tracking-tight">
-            {file.id}
-          </span>
+          <span className="text-sm font-medium tabular-nums">{file.id}</span>
           <CaseStatus held={file.held} decision={decision} expired={expired} />
           {remote && (
             <Badge variant="outline">Revision {remote.revision}</Badge>
@@ -532,8 +532,8 @@ export function SubmissionReview({
         </div>
       </SheetHeader>
       <div className="min-h-0 flex-1 scroll-pt-12 overflow-y-auto overscroll-contain">
-        <div className="grid min-w-0 items-start gap-5 px-5 pt-3 pb-7 sm:gap-8 sm:px-9 sm:pt-5 sm:pb-9 md:grid-cols-[minmax(0,1fr)_minmax(14rem,32%)]">
-          <div className="flex min-w-0 flex-col gap-3.5">
+        <div className="grid min-w-0 items-center gap-4 px-5 pt-3 pb-6 sm:gap-6 sm:px-9 sm:pt-4 sm:pb-7 md:grid-cols-[minmax(0,1fr)_minmax(14rem,34%)]">
+          <div className="flex min-w-0 flex-col gap-2">
             <SheetTitle>{file.name}</SheetTitle>
             <SheetDescription>
               {file.industry || "Operations unknown"}
@@ -742,7 +742,13 @@ export function SubmissionReview({
           )}
         </div>
         {remote && (!remote.decision || expired) && (
-          <CorrectEvidence remote={remote} role={role} onSaved={onSaved} />
+          <CorrectEvidence
+            remote={remote}
+            applicant={file.name}
+            reference={file.imported?.reference}
+            role={role}
+            onSaved={onSaved}
+          />
         )}
         <SheetClose render={<Button variant="ghost" />}>
           Back to inbox

@@ -29,7 +29,7 @@ import { views, viewStaff, type View } from "@/lib/workspace-views"
 import type { StaffSession } from "@/lib/workspace-client"
 import { IntakeDialog } from "@/components/intake-dialog"
 import type { Imported } from "@/lib/intake/model"
-import { CaseStatus, IndustryMark } from "@/components/case-labels"
+import { CaseStatus } from "@/components/case-labels"
 import { SubmissionReview } from "@/components/submission-review"
 import { Button } from "@/components/ui/button"
 import {
@@ -228,53 +228,48 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
           return (
             <TableRow
               key={file.id}
-              className="group/row cursor-pointer focus-within:bg-muted/60"
+              className="group/row cursor-pointer focus-within:bg-muted/60 sm:[&>td]:py-4 sm:[&>td:not(:last-child)]:align-top"
               onClick={() => open(file.id)}
             >
-              <TableCell className="py-4 pl-4 whitespace-normal sm:py-[1.125rem] sm:pl-5">
-                <div className="flex items-start gap-3.5 sm:items-center">
-                  <span className="hidden min-[420px]:block">
-                    <IndustryMark industry={file.industry} />
+              <TableCell className="py-4 pl-4 whitespace-normal sm:pl-6">
+                <div className="flex min-w-0 flex-col items-start gap-1 wrap-anywhere">
+                  <span className="text-[0.9375rem] leading-5 font-semibold tracking-[-0.01em]">
+                    {file.name}
                   </span>
-                  <div className="flex min-w-0 flex-col items-start gap-1.5 wrap-anywhere">
-                    <span className="text-[0.9375rem] leading-snug font-semibold tracking-[-0.01em] wrap-anywhere">
-                      {file.name}
+                  <span className="text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums">
+                    {file.id} · {docs} files
+                    <span className="xl:hidden"> · {file.coverage}</span>
+                  </span>
+                  <span className="text-xs text-muted-foreground md:hidden">
+                    {broker} · {file.effectiveDate || "Start unknown"}
+                  </span>
+                  <div className="mt-1 flex flex-col gap-1.5 sm:hidden">
+                    {status}
+                    <span className="text-xs text-muted-foreground">
+                      {action}
                     </span>
-                    <span className="text-xs leading-5 text-muted-foreground">
-                      <span className="font-mono">{file.id}</span> · {docs}{" "}
-                      files<span className="xl:hidden"> · {file.coverage}</span>
-                    </span>
-                    <span className="text-xs text-muted-foreground md:hidden">
-                      {broker} · {file.effectiveDate || "Start unknown"}
-                    </span>
-                    <div className="mt-1 flex flex-col gap-1.5 sm:hidden">
-                      {status}
-                      <span className="text-xs text-muted-foreground">
-                        {action}
-                      </span>
-                    </div>
                   </div>
                 </div>
               </TableCell>
               <TableCell className="hidden xl:table-cell">
                 <span className="font-medium">{file.coverage}</span>
-                <div className="mt-1.5 max-w-44 text-xs whitespace-normal text-muted-foreground">
+                <div className="mt-1 max-w-56 text-[0.8125rem] leading-[1.125rem] text-balance whitespace-normal text-muted-foreground">
                   {file.industry || "Operations unknown"}
                 </div>
               </TableCell>
               <TableCell className="hidden md:table-cell">
                 <div className="max-w-40 truncate font-medium">{broker}</div>
-                <div className="mt-1.5 text-xs text-muted-foreground">
+                <div className="mt-1 text-[0.8125rem] leading-[1.125rem] text-muted-foreground">
                   {file.effectiveDate || "Start unknown"}
                 </div>
               </TableCell>
               <TableCell className="hidden max-w-52 whitespace-normal sm:table-cell">
                 {status}
-                <p className="mt-1.5 text-xs leading-5 wrap-anywhere text-muted-foreground">
+                <p className="mt-0.5 text-[0.8125rem] leading-[1.125rem] wrap-anywhere text-muted-foreground">
                   {action}
                 </p>
               </TableCell>
-              <TableCell className="pr-1 sm:pr-5">
+              <TableCell className="pr-1 sm:pr-5 sm:align-middle">
                 <div className="flex flex-col items-start gap-2 min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between">
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {received}

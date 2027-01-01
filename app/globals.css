@@ -11,8 +11,7 @@
     --color-iris: var(--iris);
     --color-slate-ink: var(--slate-ink);
     --font-heading: var(--type-sans);
-    --font-display: "Aeonik", "Aeonik Pro", var(--type-display), var(--type-sans), sans-serif;
-    --font-mono: var(--type-mono);
+    --font-display: var(--type-sans);
     --color-brand: var(--brand);
     --color-brand-ink: var(--brand-ink);
     --font-sans: var(--type-sans);

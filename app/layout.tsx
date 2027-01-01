@@ -5,22 +5,10 @@ import { ThemeProvider } from "@/components/theme-provider"
 import { cn } from "@/lib/utils"
 import "./globals.css"
 
-const dmSans = localFont({
-  src: "../node_modules/@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2",
+const archivo = localFont({
+  src: "../node_modules/@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2",
   weight: "100 900",
   variable: "--type-sans",
-})
-
-const figtree = localFont({
-  src: "../node_modules/@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2",
-  variable: "--type-display",
-  weight: "300 900",
-})
-
-const jetBrainsMono = localFont({
-  src: "../node_modules/@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2",
-  weight: "100 900",
-  variable: "--type-mono",
 })
 
 export const metadata: Metadata = {
@@ -38,12 +26,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={cn(
-        dmSans.variable,
-        figtree.variable,
-        jetBrainsMono.variable,
-        "font-sans antialiased"
-      )}
+      className={cn(archivo.variable, "font-sans antialiased")}
     >
       <body>
         <ThemeProvider>{children}</ThemeProvider>

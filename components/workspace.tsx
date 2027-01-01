@@ -66,7 +66,7 @@ export function Workspace({ preview }: { preview: boolean }) {
         <section className="relative isolate flex flex-col justify-between gap-14 overflow-hidden bg-sidebar p-7 text-sidebar-foreground sm:p-12 lg:p-16">
           <Brand />
           <div className="relative z-10 flex flex-col items-start gap-5 lg:mb-28">
-            <p className="font-mono text-xs font-medium tracking-[0.065em] text-muted-foreground uppercase">
+            <p className="text-xs font-medium tracking-[0.065em] text-muted-foreground uppercase">
               Commercial insurance
             </p>
             <p className="max-w-md font-display text-4xl leading-[1.1] tracking-[-0.05em] text-foreground sm:text-5xl lg:text-6xl">

@@ -1,3 +1,22 @@
+Tarnfield | Senior access and corrected evidence form
+
+2027-01-01 UTC | Synthetic submissions only
+PASS Added one permanent senior staff account to the shared inbox. Verified
+     the earlier staff rows and local credential entries were unchanged.
+     Signed in twice as senior and reloaded both cases. Confirmed the standard
+     underwriter sees this reviewer once and assistants have no decision controls.
+     Alternate views preserve identity and remain read-only.
+PASS Authenticated reads checked eight original files and six saved reports.
+     Birchway is on hold with an unsent property confirmation draft. Cedar
+     remains at $10M with zero claims and no draft. Shared counts remain two
+     reviews, 32 audit events, zero decisions and zero messages.
+PASS Disposable browser test. Previewed the Birchway TXT, went back, removed
+     the file and cancelled without a revision. Verified and saved the Cedar
+     PDF and Birchway confirmation in separate cases. Checked standard and
+     senior review respectively. Inspected Northline's referral notice and
+     switched an assistant to the read-only senior view.
+PASS 148 tests, TypeScript, ESLint and production build.
+
 Tarnfield | Expired referral evidence and workspace redesign
 
 2026-12-31 UTC | Synthetic submissions only
