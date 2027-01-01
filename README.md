@@ -286,6 +286,15 @@ The connected environment remains a synthetic pilot. **Staff administration → 
 
 See the [pilot walkthrough and release checklist](docs/pilot-review.md) for the synthetic demo, recovery procedure and outstanding approvals.
 
+### Local recovery drill for synthetic cases
+
+On Windows, run `npm run backup:pilot` from a trusted checkout with the existing read-only source access available. This reads the configured database in one repeatable-read transaction, retrieves the referenced private files, checks their digests and stores a new encrypted copy under `%LOCALAPPDATA%\Tarnfield\Backups`. No remote writes, mail or agent runs are required. Each filename is unique. The script never disposes of old archives.
+
+- Each run reopens the copy and rebuilds the case records in an isolated in-memory PostgreSQL-compatible database. It compares every saved table and evidence file. A saved filename alone does not establish success. Look for **Verified offline** and compare the counts.
+- Repeat without cloud access using `npm run backup:verify -- <filename.dpapi>` with the same Windows user, dependencies and checkout. Use just the filename. This checks recovery without connecting a running app or changing a shared environment.
+- The archive includes private broker correspondence and evidence. It preserves historical staff IDs, names and roles. Restored staff are inactive. Staff keys and login hashes, active sessions, administrative grants, Gmail connections and consent data are excluded.
+- This is a Windows user-protected, single-machine pilot copy, limited to 64 MiB of case data and files. Keep it private. It cannot establish recovery after losing the Windows profile or machine. Before production, agree on an independent backup destination, recovery objectives, retention and authorized custodians. Rehearse a clean deployment, identity provisioning and restoration there before cutover.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.

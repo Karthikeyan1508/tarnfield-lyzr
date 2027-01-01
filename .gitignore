@@ -33,6 +33,7 @@ pnpm-debug.log*
 client_secret*.json
 credentials.json
 gmail-token*.json
+*.dpapi
 
 # vercel
 .vercel
