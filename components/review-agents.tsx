@@ -566,7 +566,7 @@ function SuperFlow({
             (!state
               ? "Checking saved reports…"
               : state.completed === 3
-                ? "All three reports are available below. Nothing was sent."
+                ? "All three reports are available below. The agents cannot send email."
                 : state.queued
                   ? state.message ||
                     "Queued for automatic review. You can close this panel."

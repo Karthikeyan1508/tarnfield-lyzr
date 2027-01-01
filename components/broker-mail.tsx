@@ -9,6 +9,7 @@ import {
   ArrowUpRight,
   MailCheck,
 } from "lucide-react"
+import { GmailPanel } from "@/components/gmail-panel"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -39,6 +40,7 @@ import {
 import { Card, CardContent } from "@/components/ui/card"
 import { Preview } from "@/components/review-follow-up"
 import {
+  gmailAction,
   mailList,
   workflowCase,
   inspectEmail,
@@ -52,11 +54,15 @@ import {
   type MailItem,
   type MailPreview,
   type Inspection,
+  type GmailStatus,
+  mailAddress,
   brokerAddress,
 } from "@/lib/mail"
 import type { Imported } from "@/lib/intake/model"
 
 const labels = {
+  accepted: "Accepted by Gmail",
+  uncertain: "Check Gmail Sent",
   received: "Needs review",
   applied: "Evidence saved",
   approved: "Approved",
@@ -68,8 +74,9 @@ const empty = {
   inbox:
     "Import a synthetic broker email to check its reference and attachments.",
   outbox:
-    "Human-approved drafts appear here for a separate release to the pilot outbox.",
-  history: "Filed evidence, closed approvals and simulated sends appear here.",
+    "Human-approved drafts appear here for a separate release confirmation.",
+  history:
+    "Filed evidence, closed approvals and outgoing activity appear here.",
 }
 function inGroup(item: MailItem, tab: string) {
   return tab === "inbox"
@@ -79,6 +86,7 @@ function inGroup(item: MailItem, tab: string) {
       : !["received", "approved"].includes(item.status)
 }
 type Props = {
+  admin: boolean
   role: string
   children: ReactNode
   open: (record: Imported) => void
@@ -88,7 +96,16 @@ const failure = (err: unknown) =>
   err instanceof Error
     ? err.message
     : "Could not confirm the result. Refresh Broker mail."
-export default function BrokerMail({ role, children, open, reviewing }: Props) {
+export default function BrokerMail({
+  admin,
+  role,
+  children,
+  open,
+  reviewing,
+}: Props) {
+  const [gmail, setGmail] = useState<GmailStatus>()
+  const [confirmSend, setConfirmSend] = useState(false)
+  const [mailText, setMailText] = useState("")
   const [rows, setRows] = useState<MailItem[]>()
   const [refresh, setRefresh] = useState(0)
   const [loadError, setLoadError] = useState("")
@@ -105,8 +122,9 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
   useEffect(() => {
     if (reviewing) return
     let active = true
-    mailList()
-      .then((data) => {
+    Promise.all([mailList(), gmailAction("status")])
+      .then(([data, connection]) => {
+        if (active) setGmail(connection)
         if (active) {
           setRows(data)
           setLoadError("")
@@ -123,6 +141,8 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
     setError("")
     setFile(undefined)
     setInspection(undefined)
+    setMailText("")
+    setConfirmSend(false)
     setReason("")
     setPreview(undefined)
     setDialog(value)
@@ -148,6 +168,10 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
   }
   const item = dialog === "new" ? undefined : dialog
   const recipient = item ? brokerAddress(item.address) : ""
+  const liveRecipient =
+    item?.eligible && !recipient && gmail?.delivery
+      ? mailAddress(item.address)
+      : ""
   const incoming = item && ["received", "applied"].includes(item.status)
   const process = role === "assistant" && item?.status === "received"
   const release = role !== "compliance" && item?.status === "approved"
@@ -159,7 +183,9 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
             Broker mail
           </h1>
           <p className="text-sm text-muted-foreground">
-            Synthetic pilot · External delivery is off
+            {gmail?.delivery
+              ? "Synthetic pilot · Gmail restricted to approved test addresses"
+              : "Synthetic pilot · External delivery is off"}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -183,6 +209,12 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
           )}
         </div>
       </div>
+      <GmailPanel
+        admin={admin}
+        assistant={role === "assistant"}
+        status={gmail}
+        refresh={() => setRefresh((n) => n + 1)}
+      />
       {loadError && (
         <Alert variant="destructive">
           <AlertTitle>{loadError}</AlertTitle>
@@ -203,9 +235,9 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
         className="gap-4"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <TabsList>
+          <TabsList className="grid! h-10! w-full grid-cols-3 sm:w-fit">
             {Object.entries(groups).map(([key, label]) => (
-              <TabsTrigger key={key} value={key}>
+              <TabsTrigger className="justify-center!" key={key} value={key}>
                 {label}
               </TabsTrigger>
             ))}
@@ -272,6 +304,9 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
                                     : "secondary"
                                 }
                               >
+                                {row.gmail && row.status === "received"
+                                  ? "Gmail · "
+                                  : ""}
                                 {labels[row.status]}
                               </Badge>
                               <span className="text-xs text-muted-foreground">
@@ -279,7 +314,9 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
                                 {new Date(row.at).toLocaleString()}
                               </span>
                             </div>
-                            <p className="font-medium">{row.subject}</p>
+                            <p className="font-medium wrap-anywhere">
+                              {row.subject}
+                            </p>
                             <p className="text-sm text-muted-foreground">
                               {row.address}
                             </p>
@@ -387,6 +424,26 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
                 {incoming && (
                   <>
                     <p>{item.filenames.join(" · ") || "Text reply"}</p>
+                    {mailText ? (
+                      <p className="max-h-60 overflow-y-auto rounded-lg border p-4 wrap-anywhere whitespace-pre-wrap">
+                        {mailText}
+                      </p>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() =>
+                          act(async () =>
+                            setMailText(
+                              (await gmailAction("read", { id: item.id })).text
+                            )
+                          )
+                        }
+                      >
+                        Read email
+                      </Button>
+                    )}
                     <Button
                       variant="outline"
                       disabled={busy}
@@ -454,11 +511,18 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
                   <AlertTitle>
                     {recipient
                       ? "Confirm the approved message"
-                      : "Check the synthetic recipient"}
+                      : liveRecipient
+                        ? "Send real email to " + liveRecipient + "?"
+                        : "Gmail sending unavailable"}
                   </AlertTitle>
                   <AlertDescription>
-                    The pilot outbox records the exact approved text. No email
-                    leaves Tarnfield.
+                    {recipient
+                      ? "The pilot outbox records the exact approved text. No email leaves Tarnfield."
+                      : liveRecipient
+                        ? "This sends the approved text from " +
+                          gmail?.account +
+                          ". Check the recipient and content before confirming."
+                        : "Check the mailbox connection, send permission and approved address list."}
                   </AlertDescription>
                 </Alert>
               )}
@@ -473,9 +537,15 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
             <Button
               variant="outline"
               disabled={busy}
-              onClick={() => (preview ? setPreview(undefined) : select())}
+              onClick={() =>
+                confirmSend
+                  ? setConfirmSend(false)
+                  : preview
+                    ? setPreview(undefined)
+                    : select()
+              }
             >
-              {preview ? "Back" : "Close"}
+              {preview || confirmSend ? "Back" : "Close"}
             </Button>
             {dialog === "new" && (
               <Button
@@ -527,7 +597,33 @@ export default function BrokerMail({ role, children, open, reviewing }: Props) {
                     : "Preview evidence"}
               </Button>
             )}
-            {item && release && (
+            {item && release && liveRecipient && (
+              <Button
+                disabled={busy}
+                onClick={() => {
+                  if (!confirmSend) {
+                    setConfirmSend(true)
+                    return
+                  }
+                  void act(async () => {
+                    setConfirmSend(false)
+                    await gmailAction("send", {
+                      approvalId: item.id,
+                      reviewId: item.review,
+                      recipient: liveRecipient,
+                      confirm: true,
+                    })
+                    done(
+                      "Gmail accepted the message. Delivery to the recipient is not yet verified.",
+                      "history"
+                    )
+                  })
+                }}
+              >
+                {confirmSend ? "Confirm and send email" : "Review Gmail send"}
+              </Button>
+            )}
+            {item && release && recipient && (
               <Button
                 disabled={busy || !recipient}
                 onClick={() =>

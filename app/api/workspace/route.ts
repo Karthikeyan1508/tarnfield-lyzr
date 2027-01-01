@@ -1,3 +1,10 @@
+import {
+  beginGmail,
+  finishGmail,
+  gmailStatus,
+  disconnectGmail,
+} from "@/lib/server/gmail-auth"
+import { syncGmail } from "@/lib/server/gmail-sync"
 import { rejectedLogin, retryAfter, ScanFailure } from "@/lib/server/security"
 import { directory, manageStaff } from "@/lib/server/staff-admin"
 import {
@@ -40,6 +47,8 @@ import { recordDecision } from "@/lib/server/decision"
 import { approveDraft, correctEvidence } from "@/lib/server/follow-up"
 
 import {
+  sendGmail,
+  readMailText,
   inspectMail,
   mailSource,
   mailbox,
@@ -101,7 +110,10 @@ export async function POST(req: NextRequest) {
       length >
         (op === "mail-inspect" || op === "mail-receive"
           ? 23 * 1024 * 1024
-          : op === "mail-preview" || op === "mail-save"
+          : op === "gmail-finish" ||
+              op === "gmail-sync" ||
+              op === "mail-preview" ||
+              op === "mail-save"
             ? 8192
             : op === "import"
               ? 16 * 1024 * 1024
@@ -168,6 +180,43 @@ export async function POST(req: NextRequest) {
         return json({ error: "Administrator access required." }, 403)
       if (op === "staff-list") return json(await directory())
       return json(await manageStaff(await req.json().catch(() => null), staff))
+    }
+
+    if (op?.startsWith("gmail-")) {
+      if (op === "gmail-read")
+        return json(
+          await readMailText((await req.json().catch(() => null))?.id)
+        )
+      if (op === "gmail-status") return json(await gmailStatus())
+      if (!origin) return json({ error: "Use the Tarnfield application." }, 403)
+      if (op === "gmail-sync") {
+        if (staff.role !== "assistant")
+          return json({ error: "Assistant access required." }, 403)
+        return json(await syncGmail(staff, await req.json().catch(() => null)))
+      }
+      if (op === "gmail-send") {
+        if (staff.role === "compliance")
+          return json({ error: "Read-only access." }, 403)
+        return json(
+          await sendGmail(await req.json().catch(() => null), staff),
+          201
+        )
+      }
+      if (!staff.administrator || staff.role !== "compliance")
+        return json({ error: "Administrator access required." }, 403)
+      if (op === "gmail-start")
+        return json(await beginGmail(staff, previous, origin))
+      if (op === "gmail-finish")
+        return json(
+          await finishGmail(
+            staff,
+            previous,
+            origin,
+            await req.json().catch(() => null)
+          )
+        )
+      if (op === "gmail-disconnect") return json(await disconnectGmail(staff))
+      return json({ error: "Unknown Gmail action." }, 400)
     }
     if (op === "mail-list") return json(await mailbox())
     if (op === "mail-dispatch") {

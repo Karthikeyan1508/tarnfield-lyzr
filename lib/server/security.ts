@@ -29,6 +29,9 @@ export function retryAfter(op: string | null, staffId?: string) {
   else if (staffId) {
     if (
       [
+        "gmail-sync",
+        "gmail-read",
+        "gmail-send",
         "mail-inspect",
         "mail-receive",
         "mail-preview",

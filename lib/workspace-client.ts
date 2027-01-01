@@ -370,3 +370,19 @@ export async function sourceMail(id: string) {
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
+
+type GmailOps = {
+  read: { text: string }
+  status: import("./mail").GmailStatus
+  start: { url: string }
+  finish: { connected: true }
+  disconnect: { revoked: boolean }
+  sync: import("./mail").GmailSync
+  send: { accepted: true }
+}
+export async function gmailAction<K extends keyof GmailOps>(
+  action: K,
+  input: object = {}
+): Promise<GmailOps[K]> {
+  return (await request("gmail-" + action, JSON.stringify(input))).json()
+}

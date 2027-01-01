@@ -9,7 +9,12 @@ const { persist } = await import("../lib/server/workspace.ts")
 after(() => db.close())
 test("isolated recovery of both submissions, evidence, history and pending broker mail", async () => {
   await seed()
-  for (const name of ["002_sessions", "003_staff_admin", "004_mail"]) {
+  for (const name of [
+    "002_sessions",
+    "003_staff_admin",
+    "004_mail",
+    "005_gmail",
+  ]) {
     await db.exec(
       await readFile(new URL("../db/" + name + ".sql", import.meta.url), "utf8")
     )

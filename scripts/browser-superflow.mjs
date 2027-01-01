@@ -14,6 +14,7 @@ const operations = new Set([
   "logout",
   "staff-list",
   "account",
+  "gmail-status",
   "mail-list",
   "mail-inspect",
   "superflow-status",

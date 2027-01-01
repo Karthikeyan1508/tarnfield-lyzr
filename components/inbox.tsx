@@ -335,7 +335,13 @@ export function Inbox({
   const operator = viewStaff(view, staff)
   const start =
     view === "senior" ? "referrals" : view === "underwriter" ? "ready" : "all"
-  const [tab, setTab] = useState(start)
+  const [tab, setTab] = useState(() =>
+    staff &&
+    typeof window !== "undefined" &&
+    window.location.hash.startsWith("#gmail-")
+      ? "mail"
+      : start
+  )
   const [previousView, setPreviousView] = useState(view)
   const [practice, setPractice] = useState<Record<string, Decision>>({})
   const [oldest, setOldest] = useState(true)
@@ -563,6 +569,7 @@ export function Inbox({
         ) : staff && tab === "mail" ? (
           <TabsContent className="min-w-0" value="mail">
             <BrokerMail
+              admin={!!staff.administrator}
               role={operator.role}
               open={showRecord}
               reviewing={!!current}

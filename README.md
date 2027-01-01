@@ -229,11 +229,43 @@ Use synthetic messages only. Run `npm run db:migrate` with the existing database
 1. Sign in as an assistant. Choose **Broker mail → Import email**, choose [Birchway's confirmation](public/demo/mail/birchway.eml) or [Cedar's replacement report](public/demo/mail/cedar.eml), then **Inspect email**. Check the proposed match, text and filenames. **Close** exits without importing. Use a disposable workspace for the remaining demonstration steps.
 2. **Import message** stores the original privately and adds a Received item. Include one .example sender, one TF reference in the subject, a plain-text body and only PDF or XLSX attachments. The maximum email size is 22 MB. Existing document limits also apply. Duplicate bytes or Message-ID cannot create a second receipt.
 3. **Review message** and independently verify the sender and source. A matching address is only a routing hint. Enter a verification reason, select **Preview evidence**, check the applicant and proposed changes, then **Verify and save**. A reply needs one matching reference and broker, with one correction at a time. A new packet needs a readable application. The server checks the stored bytes and current review again. The evidence and receipt link commit together. Existing workflow and referral rules still apply.
-4. Approve the exact broker draft in the case review. Under **Outgoing**, check the approved text and recipient before **Send to pilot outbox**. This separate confirmation records a simulation in **History**. A closed review or changed draft blocks release. Compliance access is read-only. The pilot does not connect to a provider or deliver external email.
+4. Approve the exact broker draft in the case review. Under **Outgoing**, check the approved text and recipient before **Send to pilot outbox**. This separate confirmation records a simulation in **History**. A closed review or changed draft blocks release. Compliance access is read-only. This path always stays inside Tarnfield. See the optional Gmail setup below for separate controlled testing.
 
 Optional local pickup uses the existing assistant key. Run `npm run mail:pickup` for one pass or `npm run mail:watch` to check once per minute while the process runs. Move completed synthetic .eml files into the private, Git-ignored `.broker-mail/` directory. Pickup leaves the files in place and imports only to Received. Investigate skipped messages with **Inspect email**. Stop the watcher with Ctrl+C. Do not enable it on real mail.
 
 Run `node --test tests/mail.test.mjs` for isolated import, evidence, approval, duplicate and restart checks.
+
+## Shared Gmail inbox
+
+An administrator authorizes **one dedicated mailbox** for the shared workspace. Each employee still signs in with their own Tarnfield staff key. Google authorization grants no staff or underwriting privileges. The view dropdown does not grant access. Everyone with workspace access can review imported mail, including read-only staff. Do not connect a personal mailbox containing unrelated or sensitive correspondence. Use synthetic data only.
+
+### Configure the pilot
+
+1. Run `npm run db:migrate` against the intended database before deploying this revision. Migration 005 adds single-use consent requests, an encrypted refresh grant, receipt identifiers and outgoing delivery history. A database supports one shared connection. Use isolated databases for development and production Gmail connections.
+2. In a dedicated Google Cloud project, enable the Gmail API. Follow Google's [consent setup](https://developers.google.com/workspace/guides/configure-oauth-consent) and [web client instructions](https://developers.google.com/workspace/guides/create-credentials). Keep the app in testing, add the designated mailbox as a test user and configure the Gmail read-only scope. Add the send scope only for approved outbound testing. Gmail read-only is a [restricted scope](https://developers.google.com/workspace/gmail/api/auth/scopes) with mailbox-wide access. Review Google's verification, assessment and data-use requirements before wider deployment.
+3. Register the exact redirect URI for the site. For the hosted pilot use `https://tarnfield-lyzr.onrender.com/gmail/callback`. For a separate local development environment use `http://localhost:3000/gmail/callback`. Open the same origin in the browser.
+4. Add the following server-only settings in Render Environment or an ignored local environment file. Preserve the existing Neon, storage, Lyzr and staff settings. Never expose tokens or secrets through client variables, screenshots, source control or chat.
+
+| Setting | Value |
+| --- | --- |
+| GMAIL_ORIGIN | Exact origin, e.g. `https://tarnfield-lyzr.onrender.com`, without a trailing slash |
+| GMAIL_CLIENT_ID | Web application client ID |
+| GMAIL_CLIENT_SECRET | Corresponding web client secret |
+| GMAIL_TOKEN_KEY | Stable private 32-byte random key encoded as 64 hex characters. Generate with a secure secret manager and store separately from database backups. |
+| GMAIL_MAILBOX | Primary Gmail address of the dedicated consenting mailbox |
+| GMAIL_BROKERS | Comma-separated exact test addresses under your control, distinct from the mailbox. An empty list disables sync and delivery. |
+| GMAIL_SEND_ENABLED | Start with `0`. Only `1` plus an approved address list enables a request for send permission. |
+
+5. Restart the app. Sign in to Tarnfield as the administrator. Open **Broker mail → Connect Gmail → Continue to Google**. Review the access request and select the designated mailbox. Return in the same browser and staff session within ten minutes. A different mailbox, missing scope, revoked session or reused consent request is rejected. The refresh token is encrypted with AES-256-GCM. Access tokens are used server-side. Disconnect removes local access and requests revocation. If Google cannot confirm revocation, remove access in the Google account too. Previously imported evidence remains private in Tarnfield.
+6. To test sending, first confirm the exact test recipients and obtain authorization for the test. Enable sending, restart, then reconnect and grant send permission **before** approving a fresh draft. Historical approvals predating the connection cannot be sent. Old pilot releases and .example recipients remain simulations.
+
+### How staff see mail
+
+- Apply the label **Tarnfield** to messages in the Gmail Inbox. An assistant opens **Broker mail → Sync Gmail**. Each manual sync checks up to ten matching messages. **Sync older mail** requests the next page. No Gmail labels or read flags change. This version does not run an unattended Gmail poller.
+- **Received → Review message → Read email** shows plain text and attachment names. Only an assistant can verify and save evidence. The server checks the approved sender list, a single TF reference, supported file types, current case identity and duplicate IDs. Inspect skipped messages directly in Gmail. Independently verify the sender. Email headers alone cannot establish identity.
+- Test with fresh labelled cases using the controlled broker address in their original email. The existing Birchway and Cedar originals use .example addresses. A Gmail reply from a different address cannot be attached to either original. For new submissions use an application with the same unused TF reference as the subject.
+- Human draft approval remains separate from release. Open **Outgoing → Review message → Review Gmail send**, verify the destination and exact text, then **Confirm and send email**. Only the saved current draft can be submitted. The app records one release before contacting Gmail. **Accepted by Gmail** records provider acceptance. It does not prove receipt. **Check Gmail Sent** means the outcome is uncertain. Reconcile manually before any further action. The existing release cannot be retried.
+- Run `node --test tests/gmail.test.mjs` for simulated OAuth and Gmail tests with disposable storage. After a production build run `npm run test:gmail` for simulated browser consent, both case messages and human confirmation at three widths. These tests do not send external mail.
 
 ## Phase 7 · Reading evidence
 

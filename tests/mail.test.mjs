@@ -13,6 +13,10 @@ const migration = await readFile(
 )
 await db.exec(migration)
 await db.exec(migration)
+for (const name of ["002_sessions", "005_gmail"])
+  await db.exec(
+    await readFile(new URL("../db/" + name + ".sql", import.meta.url), "utf8")
+  )
 after(() => db.close())
 const reason =
   "Verified the broker against the original and called the listed contact."

@@ -478,7 +478,7 @@ export function ReviewHistory({ history }: { history: Revision[] }) {
       {r.approval && (
         <Alert>
           <ClipboardCheck />
-          <AlertTitle>Approved · No external email</AlertTitle>
+          <AlertTitle>Approved · Check Broker mail for delivery</AlertTitle>
           <AlertDescription>
             <p>
               {r.approval.actor} · {new Date(r.approval.at).toLocaleString()}

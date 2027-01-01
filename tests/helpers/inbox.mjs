@@ -29,7 +29,7 @@ export const staff = {
 }
 export const demo = (path) =>
   readFile(new URL("../../public/demo/" + path, import.meta.url))
-export async function seed(savedSteps = 3) {
+export async function seed(savedSteps = 3, brokerDomain) {
   await db.exec(
     await readFile(new URL("../../db/001_intake.sql", import.meta.url), "utf8")
   )
@@ -48,9 +48,17 @@ export async function seed(savedSteps = 3) {
       new URL("../../public/demo/" + folder, import.meta.url)
     )
     const files = await Promise.all(
-      names
-        .sort()
-        .map(async (name) => new File([await demo(folder + name)], name))
+      names.sort().map(async (name) => {
+        const data = await demo(folder + name)
+        return new File(
+          [
+            brokerDomain && name === "email.txt"
+              ? data.toString().replace("@summit.example", "@" + brokerDomain)
+              : data,
+          ],
+          name
+        )
+      })
     )
     const { remote } = await persist(files, "", staff)
     if (!savedSteps) {
