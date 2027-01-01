@@ -1,5 +1,7 @@
 # Tarnfield pilot review
 
+See the [verified pilot review record](pilot-review-record.md) for the Gmail test cases, the approved but unsent Birchway draft, Cedar’s review and the offline recovery results.
+
 **Use synthetic records only.** The walk-through takes about eight minutes. Use the shared originals for inspection. Reserve saves, approvals, live agent runs and underwriting actions for an isolated test environment. A view selection never increases a staff member’s underlying authority.
 
 ## What to demonstrate
@@ -26,7 +28,7 @@
 
 - Before release, run the documented release and browser checks. Record the Git revision, environment, test results and any exceptions. Use the same guide version in the app and database.
 - After deployment, run the hosted smoke check. Verify both originals by inspection and check the monitor. If a release fails, restore the last known-good application version and investigate. Preserve append-only records and private files.
-- The automated restore drill uses a disposable PostgreSQL-compatible database snapshot and a separate in-memory file copy. Before real use, establish independent backups of the database and private objects and agree on recovery time and acceptable data loss. Restore to a separate environment with outbound email and agent automation disabled. Verify evidence digests against restored files, compare history, review counts, approvals and decisions against the backup inventory, and invalidate restored sessions before any cutover. Never rehearse by overwriting production.
+- The automated restore drill uses a disposable PostgreSQL-compatible database snapshot and a separate in-memory file copy. The [local pilot recovery drill](../README.md#local-recovery-drill-for-synthetic-cases) can also verify an encrypted copy of the configured synthetic inbox offline. Before real use, establish independent backups of the database and private objects and agree on recovery time and acceptable data loss. Restore to a separate environment with outbound email and agent automation disabled. Verify evidence digests against restored files, compare history, review counts, approvals and decisions against the backup inventory, and invalidate restored sessions before any cutover. Never rehearse by overwriting production.
 - Use the inventory check to review the oldest case and email, evidence volume and audit counts. Review staff history separately. Record the data owner, approved retention period, hold exceptions and deletion process for each category before enabling disposal. No deletion schedule has been assumed.
 
 ## Decisions before live use
@@ -35,7 +37,7 @@
 | --- | --- | --- |
 | Underwriting lead | Approved guide, limits, referral exceptions and evidence freshness | Pending |
 | Pilot reviewers | Complete both journeys, record usability issues and sign off | Pending |
-| Mail owner | Dedicated mailbox, permitted senders, verified delivery path and explicit authority to send | Pending |
+| Mail owner | Read-only test inbox and sender verified. Keep delivery disabled unless separately authorized and tested | Pending |
 | Operations | Always-on compute, scanner maintenance, independent recovery drill, monitoring and identity controls | Pending |
 | Data owner | Retention, access review and disposal rules | Pending |
 
