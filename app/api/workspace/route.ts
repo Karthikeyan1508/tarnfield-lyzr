@@ -1,3 +1,4 @@
+import { currentStaff, startSession, endSession } from "@/lib/server/sessions"
 import { caseReport, submissionCSV, decisionCSV } from "@/lib/server/reports"
 import { after, NextRequest, NextResponse } from "next/server"
 import { touch } from "@/lib/server/worker-signal"
@@ -71,7 +72,9 @@ export async function POST(req: NextRequest) {
   if (mode() !== "connected")
     return json({ error: "Workspace configuration is incomplete." }, 503)
   try {
+    const previous = req.cookies.get(cookie)?.value ?? ""
     if (op === "logout") {
+      await endSession(previous)
       const res = json({ ok: true })
       res.cookies.delete(cookie)
       return res
@@ -93,11 +96,9 @@ export async function POST(req: NextRequest) {
               : 1024)
     )
       return json({ error: "Invalid request size." }, 413)
-    const key =
-      op === "login"
-        ? (await req.text()).trim()
-        : (req.cookies.get(cookie)?.value ?? "")
-    const staff = await authenticate(key)
+    const key = op === "login" ? (await req.text()).trim() : ""
+    const staff =
+      op === "login" ? await authenticate(key) : await currentStaff(previous)
     if (!staff) return json({ error: "Sign in with an active staff key." }, 401)
     if (op === "login" || op === "session") {
       const [records, reviewers, owners] = await Promise.all([
@@ -108,7 +109,7 @@ export async function POST(req: NextRequest) {
       schedule(staff)
       const res = json({ staff: { ...staff, reviewers, owners }, records })
       if (op === "login")
-        res.cookies.set(cookie, key, {
+        res.cookies.set(cookie, await startSession(staff, key, previous), {
           httpOnly: true,
           sameSite: "strict",
           secure:

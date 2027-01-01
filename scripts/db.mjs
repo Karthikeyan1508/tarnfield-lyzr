@@ -34,6 +34,9 @@ try {
     )
     if (!check.rowCount)
       throw Error("Existing guide differs. Create a new version.")
+    await db.query(
+      await readFile(new URL("../db/002_sessions.sql", import.meta.url), "utf8")
+    )
     await db.query("commit")
     console.log("Tarnfield schema ready · " + guide.version)
   } else if (

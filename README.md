@@ -210,6 +210,15 @@ Run `node --test tests/operations.test.mjs tests/decision.test.mjs` for isolated
 - Use **Export CSV** under Operations, My cases or Notifications. **Cases** exports the current filter across pages. **Decision history** includes the original decisions, referral assignments and resolutions for all submissions. Each export reads fresh data. Dates use UTC. CSV quoting preserves embedded line breaks and quotation marks. Formula-like text is prefixed with an apostrophe. Above 5,000 rows the export stops with a message instead of silently truncating the file.
 - Active staff including compliance can export the same synthetic pilot data they can review. Keep downloads private. Reports are snapshots for internal review. They do not initiate a workflow, deliver messages, issue policies or replace the original evidence.
 
+## Phase 5.3 · Optional server sessions
+
+This first step is staged for an agreed sign-in cutover. The default pilot still uses its existing cookies. No staff key or view changes are required.
+
+1. During a planned rollout, a database administrator runs `npm run db:migrate`. Migration 002 adds a session table and a trigger to end sessions on changes to staff status, role or key hash. It does not modify staff records or underwriting history.
+2. Set `TARNFIELD_SERVER_SESSIONS=1` consistently on all web instances after the migration. Existing cookies will require sign-in again using the same staff keys. Keep the setting enabled after cutover. Returning to legacy mode would allow legacy key cookies again.
+3. The browser receives a new opaque token on login. Only its SHA-256 digest is stored. Sessions expire after eight hours on the server. Replacing a session or signing out invalidates its token. Expired rows are cleaned up at login. Disabling staff also ends outstanding sessions, including after reactivation.
+4. The pilot still requires individual access keys at sign-in. This is separate from an identity provider, MFA and an administration console. Isolated tests exercise key preservation, token rotation, expiration, logout and staff changes.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.
