@@ -1,3 +1,20 @@
+Tarnfield | Phase 4.5 delayed queue and worker health
+
+Local checks with disposable PostgreSQL and isolated Chrome
+PASS Both labelled packets remained queued after a simulated 20-minute wait.
+     Disabling the submitting assistant blocked automatic work. After
+     reactivation, two workers and a session started each submission once.
+     An acknowledged execution was retrieved without another provider start.
+     An uncertain start was left for review.
+PASS Worker startup grace period, idle delay, long scan, failed scan and recovery.
+PASS 158 offline tests, TypeScript, lint and production build.
+PASS Chrome at 1440, 375 and 320 pixels with the existing shared test cases.
+     The browser simulated failed, delayed and missing worker signals.
+     Stale data hid the healthy badge. The monitor stopped after five idle
+     minutes on a simulated clock and refreshed once on request. Both Agent
+     panels hid start controls while waiting for an unclaimed submission.
+     No new submissions or provider calls were made by these browser checks.
+
 Tarnfield | Phase 4.3 workflow monitor and persistent worker
 
 2027-01-01 UTC | Shared Neon inbox and isolated queue tests

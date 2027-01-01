@@ -36,8 +36,10 @@ async function snapshot(reviewId: string, staff: Staff) {
  a.detail->>'executionId' as execution,a.detail->>'versionId' as deployment,
  a.detail->>'phase' as phase,a.detail->>'code' as code,
  a.detail->>'stage' as stage,a.detail->>'versionNumber' as version,
- a.occurred_at>now()-interval '5 minutes' as recent
- from tarnfield.audit_events a where a.review_id=$1 and
+ a.occurred_at>now()-interval '5 minutes' as recent,
+ origin.active and origin.role='assistant' as eligible
+ from tarnfield.audit_events a join tarnfield.staff origin on origin.id=a.actor_id
+ where a.review_id=$1 and
  (a.event in ('superflow_progress','superflow_rejected') or a.event like '%_agent_%'
  or a.event in ('intake_reviewed','evidence_corrected'))
  order by a.id desc limit 1`,
@@ -170,11 +172,12 @@ export async function flowHistory(reviewId: string) {
 
 export async function flowStatus(reviewId: string, staff: Staff) {
   const { status, latest, recovery } = await snapshot(reviewId, staff)
-  const queued =
+  // Only a reservation expires. An unclaimed submission can outlive the host.
+  const requested =
     automationEnabled() &&
-    !!latest?.recent &&
-    latest.queued === "true" &&
+    latest?.queued === "true" &&
     ["intake_reviewed", "evidence_corrected"].includes(latest.event)
+  const queued = requested && !!latest.eligible
   const interrupted =
     !status.pending &&
     !queued &&
@@ -183,9 +186,7 @@ export async function flowStatus(reviewId: string, staff: Staff) {
     (latest.event === "superflow_progress" ||
       latest.event.endsWith("_started") ||
       latest.event === "superflow_rejected" ||
-      (automationEnabled() &&
-        latest.queued === "true" &&
-        ["intake_reviewed", "evidence_corrected"].includes(latest.event)))
+      requested)
   return {
     ...status,
     queued,
@@ -195,15 +196,20 @@ export async function flowStatus(reviewId: string, staff: Staff) {
     version: latest?.version ?? null,
     phase: status.pending ? (latest?.phase ?? null) : null,
     stage: status.pending ? (latest?.stage ?? null) : null,
-    message: recovery
-      ? latest.code === "graph_changed"
-        ? "Restore the original live deployment before recovering this execution."
-        : "A previous execution may have finished. Retrieve its result without starting another run."
-      : latest?.code
-        ? (errors[latest.code] ?? errors.unavailable)
-        : interrupted
-          ? "The run was interrupted. Check the execution history before retrying."
-          : null,
+    message:
+      queued && !latest.recent
+        ? "Still queued. No execution has started. Check the worker in Workflows before taking further action."
+        : requested && !queued
+          ? "The original assistant is no longer eligible. Check the submission before starting a manual review."
+          : recovery
+            ? latest.code === "graph_changed"
+              ? "Restore the original live deployment before recovering this execution."
+              : "A previous execution may have finished. Retrieve its result without starting another run."
+            : latest?.code
+              ? (errors[latest.code] ?? errors.unavailable)
+              : interrupted
+                ? "The run was interrupted. Check the execution history before retrying."
+                : null,
   }
 }
 

@@ -1,5 +1,5 @@
 import { database, openReviewSQL } from "./workspace.ts"
-import { timestamp } from "./worker-signal.ts"
+import { scanHealth, timestamp } from "./worker-signal.ts"
 import { errors } from "./agent-runs.ts"
 import { automationEnabled, waitingSQL } from "./superflow-runs.ts"
 
@@ -37,15 +37,28 @@ export async function workflowMonitor() {
  )
  select *,now() as observed from activity
  order by (status in ('running','queued')) desc, updated desc, id::bigint desc limit 101`)
+  const worker =
+    process.env.TARNFIELD_EXTERNAL_WORKER === "1"
+      ? "external"
+      : process.env.TARNFIELD_LOCAL_WORKER
+        ? "local"
+        : "request"
+  const automatic = automationEnabled()
+  const local = automatic && worker === "local"
+  const [checked, checking, failed] = local
+    ? await Promise.all([
+        timestamp("checked"),
+        timestamp("checking"),
+        timestamp("failed"),
+      ])
+    : [null, null, null]
   return {
-    automatic: automationEnabled(),
-    worker:
-      process.env.TARNFIELD_EXTERNAL_WORKER === "1"
-        ? "external"
-        : process.env.TARNFIELD_LOCAL_WORKER
-          ? "local"
-          : "request",
-    checked: await timestamp("checked"),
+    automatic,
+    worker,
+    checked,
+    health: local
+      ? scanHealth(checked, checking, failed, process.uptime(), Date.now())
+      : null,
     limited: rows.length > 100,
     runs: rows.slice(0, 100).map((row) => {
       const start = new Date(row.started)

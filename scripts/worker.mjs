@@ -24,12 +24,14 @@ if (mode() !== "connected" || !automationEnabled()) {
   console.log("Workflow worker ready")
   while (!stop.signal.aborted) {
     const wake = await timestamp("wake")
+    await touch("checking")
     try {
       const count = await workerBatch()
       await touch("checked")
       if (once || count) console.log("Workflow candidates checked", count)
       wait = count ? 2000 : Math.min(wait * 2, 60000)
     } catch {
+      await touch("failed")
       console.error(
         "Worker check failed. Inspect the workflow dashboard and server configuration."
       )

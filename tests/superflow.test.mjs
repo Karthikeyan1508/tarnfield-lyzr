@@ -569,10 +569,23 @@ test("Cedar can retrieve a stale reservation after a restart only from its origi
 const { workerBatch } = await import("../lib/server/workflow-worker.ts")
 const { workflowMonitor } = await import("../lib/server/workflow-monitor.ts")
 test("the persistent queue drains both cases across worker restarts and competing sessions", async (t) => {
-  const ids = await Promise.all([
-    reviewCopy("intake", "worker Birchway", true),
-    reviewCopy("submissions/TF-1043", "worker Cedar", true),
-  ])
+  // Set the disposable database's intake timestamps before the append-only
+  // rows are created. New reservations must use the current database clock.
+  const setClock = (value) =>
+    db.exec(
+      "alter table tarnfield.audit_events alter column occurred_at set default " +
+        value
+    )
+  await setClock("now() - interval '20 minutes'")
+  let ids
+  try {
+    ids = await Promise.all([
+      reviewCopy("intake", "worker Birchway", true),
+      reviewCopy("submissions/TF-1043", "worker Cedar", true),
+    ])
+  } finally {
+    await setClock("now()")
+  }
   const inboxIds = (
     await db.query(
       "select s.number from tarnfield.reviews r join tarnfield.submissions s on s.id=r.submission_id where r.id in ($1,$2)",
@@ -592,6 +605,30 @@ test("the persistent queue drains both cases across worker restarts and competin
     (await monitor()).map((r) => r.status),
     ["queued", "queued"]
   )
+  for (const id of ids) {
+    const delayed = await flowStatus(id, staff)
+    assert.equal(delayed.queued, true)
+    assert.equal(delayed.pending, true)
+    assert.equal(delayed.failed, false)
+    assert.match(delayed.message, /Still queued/)
+  }
+  assert.ok(
+    (await monitor()).every((r) => r.status === "queued" && r.seconds >= 1200)
+  )
+  await db.query("update tarnfield.staff set active=false where id=$1", [
+    staff.id,
+  ])
+  try {
+    assert.equal(await workerBatch(), 0)
+    assert.ok((await monitor()).every((r) => r.status === "interrupted"))
+    const blocked = await flowStatus(ids[0], { ...staff, id: randomUUID() })
+    assert.equal(blocked.queued, false)
+    assert.match(blocked.message, /no longer eligible/)
+  } finally {
+    await db.query("update tarnfield.staff set active=true where id=$1", [
+      staff.id,
+    ])
+  }
   const providers = new Map()
   let observed = false
   async function send(url, opts) {

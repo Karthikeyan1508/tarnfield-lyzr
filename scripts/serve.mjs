@@ -13,7 +13,9 @@ nextEnv.loadEnvConfig(process.cwd(), command === "dev", {
 const local =
   process.env.TARNFIELD_SUPERFLOW_AUTO === "1" &&
   process.env.TARNFIELD_EXTERNAL_WORKER !== "1"
-if (local) webEnv.TARNFIELD_LOCAL_WORKER = String(process.pid)
+// A restarted container can reuse the PID and a prior cache directory.
+const workerId = String(Date.now()) + String(process.pid)
+if (local) webEnv.TARNFIELD_LOCAL_WORKER = workerId
 const web = spawn(
   process.execPath,
   [
@@ -33,7 +35,7 @@ function launch() {
     windowsHide: true,
     env: {
       ...process.env,
-      TARNFIELD_LOCAL_WORKER: String(process.pid),
+      TARNFIELD_LOCAL_WORKER: workerId,
       NODE_ENV: command === "dev" ? "development" : "production",
     },
   })

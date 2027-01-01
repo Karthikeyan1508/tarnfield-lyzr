@@ -169,6 +169,20 @@ Sign in and choose **Workflows** in the sidebar or the mobile queue menu. All au
 
 The queue survives a browser or server restart. Some worker process must be running to drain it. Starting Next directly without the supervisor retains request-based processing unless external mode is selected. No operating system service is installed.
 
+## Phase 4.4 · Hosted pilot
+
+The Render pilot uses a single free Node web service in Ohio with the Phase 4.3 supervisor. Use Node 24, build with `npm ci --include=dev --no-audit --no-fund && npm run build` and start with `node scripts/serve.mjs start --hostname 0.0.0.0`. Keep Neon, object storage and Lyzr settings on the server. Keep staff keys out of Render configuration. The root health check verifies the page only.
+
+[Render Free](https://render.com/docs/free) can sleep after 15 minutes without inbound traffic. The worker pauses too. On the next visit, allow time for startup and open **Workflows** to verify the first scan. The queue lives in Neon. A separate always-on worker requires its own compute. For a later move, follow **Running the worker** above, stop the embedded worker with the external flag and verify the independent worker in its logs. Changing a workspace subscription alone does not start a dedicated worker.
+
+## Phase 4.5 · Delayed submissions and worker checks
+
+- **Queued** means no execution has been reserved. Even after a long sleep, an eligible submission stays queued until claimed. The Agent tab explains delays after five minutes. If the original assistant is no longer eligible, the worker skips the request. An authorized assistant should check the case before starting a manual run.
+- **Interrupted** after a reservation follows the existing recovery rules. Check **History** for the saved execution. An unknown start must be checked in Studio before retrying. A queue warning never submits evidence or changes a decision.
+- The embedded worker records the beginning, success and failure of a queue check with empty files scoped to this server launch. The monitor allows 90 seconds for startup and idle checks, and five minutes for a batch in progress. A failed check or missing signal calls for checking the logs. These signals describe the worker, independent of the status of individual reports. A stale response hides the current health badge.
+- **Workflows** slows refreshes for long waits and pauses after five minutes without interaction or recent activity. Use **Refresh** or return to the tab to resume. This only pauses display updates. The Agent tab also suspends status polling when hidden.
+- Run `node --test tests/worker-signal.test.mjs tests/superflow.test.mjs` to simulate both cases waiting 20 minutes, inactive staff, competing claims, known executions and uncertain starts. Follow the Phase 4.2 browser checks to test warnings, pause and resume without sending new submissions.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.

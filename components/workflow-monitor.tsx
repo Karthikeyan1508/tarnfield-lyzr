@@ -80,6 +80,15 @@ function Status({ status }: { status: RunStatus }) {
   } as const
   return <Badge variant={variant[status]}>{labels[status]}</Badge>
 }
+const workerLabels = {
+  starting: "Worker starting",
+  checking: "Checking queue",
+  healthy: "Worker healthy",
+  delayed: "Worker delayed",
+  failed: "Check failed",
+  unavailable: "Status unavailable",
+}
+
 type Props = {
   query: string
   children: ReactNode
@@ -89,6 +98,7 @@ export function WorkflowMonitor({ query, children, open }: Props) {
   const [data, setData] = useState<WorkflowOverview>()
   const [last, setLast] = useState("")
   const [stale, setStale] = useState(false)
+  const [paused, setPaused] = useState(false)
   const [refresh, setRefresh] = useState(0)
   const [filter, setFilter] = useState<keyof typeof labels>("all")
   const [opening, setOpening] = useState("")
@@ -104,9 +114,22 @@ export function WorkflowMonitor({ query, children, open }: Props) {
     let stopped = false,
       loading = false
     let timer: ReturnType<typeof setTimeout>
+    let lastActive = Date.now()
+    function activity() {
+      lastActive = Date.now()
+    }
+    function onVisibility() {
+      if (document.hidden) return
+      activity()
+      void update()
+    }
     async function update() {
       if (loading || stopped || document.hidden) return
       clearTimeout(timer)
+      if (Date.now() - lastActive >= 300000) {
+        setPaused(true)
+        return
+      }
       loading = true
       let delay = 30000
       try {
@@ -116,25 +139,41 @@ export function WorkflowMonitor({ query, children, open }: Props) {
         setStale(false)
         setLast(new Date().toLocaleTimeString())
         if (
-          next.runs.some((r) => r.status === "running" || r.status === "queued")
-        )
+          next.runs.some(
+            (r) =>
+              r.status === "running" ||
+              (r.status === "queued" && (r.seconds ?? 0) < 300)
+          )
+        ) {
+          activity()
           delay = 5000
+        }
       } catch {
         if (!stopped) setStale(true)
       } finally {
         loading = false
-        if (!stopped) timer = setTimeout(update, delay)
+        if (!stopped) {
+          setPaused(false)
+          timer = setTimeout(update, delay)
+        }
       }
     }
     void update()
-    document.addEventListener("visibilitychange", update)
+    document.addEventListener("visibilitychange", onVisibility)
+    document.addEventListener("pointerdown", activity)
+    document.addEventListener("keydown", activity)
     return () => {
       stopped = true
       clearTimeout(timer)
-      document.removeEventListener("visibilitychange", update)
+      document.removeEventListener("visibilitychange", onVisibility)
+      document.removeEventListener("pointerdown", activity)
+      document.removeEventListener("keydown", activity)
     }
   }, [refresh])
 
+  const health = stale || paused ? null : data?.health
+  const warning =
+    health === "delayed" || health === "failed" || health === "unavailable"
   const runs = data?.runs ?? []
   const rows = runs.filter(
     (r) =>
@@ -170,21 +209,39 @@ export function WorkflowMonitor({ query, children, open }: Props) {
           <h1 className="font-heading text-[1.625rem] leading-tight font-semibold tracking-tight sm:text-[1.875rem]">
             Workflow monitor
           </h1>
-          <p className="text-sm text-muted-foreground">
-            Lyzr SuperFlow ·{" "}
-            {data
-              ? data.automatic
-                ? data.worker === "external"
-                  ? "External worker configured"
-                  : data.worker === "local"
-                    ? data.checked
-                      ? "Worker last checked " +
-                        new Date(data.checked).toLocaleTimeString()
-                      : "Waiting for the first worker check"
-                    : "Automatic processing enabled"
-                : "Manual processing"
-              : "Shared inbox"}
-          </p>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            {paused && <Badge variant="secondary">Updates paused</Badge>}
+            {health && (
+              <Badge
+                variant={
+                  warning
+                    ? "attention"
+                    : health === "healthy"
+                      ? "ready"
+                      : "secondary"
+                }
+              >
+                {workerLabels[health]}
+              </Badge>
+            )}
+            <span>
+              Lyzr SuperFlow ·{" "}
+              {paused
+                ? "Refresh to resume updates"
+                : data
+                  ? data.automatic
+                    ? data.worker === "external"
+                      ? "External worker configured"
+                      : data.worker === "local"
+                        ? data.checked
+                          ? "Worker last checked " +
+                            new Date(data.checked).toLocaleTimeString()
+                          : "Awaiting first successful check"
+                        : "Automatic processing enabled"
+                    : "Manual processing"
+                  : "Shared inbox"}
+            </span>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {last && (
@@ -205,6 +262,21 @@ export function WorkflowMonitor({ query, children, open }: Props) {
           </Button>
         </div>
       </div>
+      {warning && (
+        <Alert variant="attention">
+          <TriangleAlert />
+          <AlertTitle>
+            {health === "failed"
+              ? "The last queue check failed"
+              : "Check the worker before retrying"}
+          </AlertTitle>
+          <AlertDescription>
+            Queued submissions stay saved. Refresh to check progress. If this
+            persists, ask an administrator to check the worker logs. Review
+            History before starting another execution.
+          </AlertDescription>
+        </Alert>
+      )}
       {(stale || error) && (
         <Alert variant="attention">
           <TriangleAlert />

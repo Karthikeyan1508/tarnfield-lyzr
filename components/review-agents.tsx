@@ -466,7 +466,11 @@ function SuperFlow({
     let timer: ReturnType<typeof setTimeout>
     let waiting = false
     let failures = 0
+    let loading = false
     async function poll() {
+      if (!active || loading || document.hidden) return
+      clearTimeout(timer)
+      loading = true
       try {
         const result = await superflow(reviewId)
         if (!active) return
@@ -476,7 +480,10 @@ function SuperFlow({
         setError("")
         if (result.pending || busy) {
           waiting = true
-          timer = setTimeout(poll, 2500)
+          timer = setTimeout(
+            poll,
+            result.queued ? (result.message ? 30000 : 5000) : 2500
+          )
         } else if (waiting) refreshReports()
       } catch (e) {
         if (!active) return
@@ -497,12 +504,16 @@ function SuperFlow({
             "Workflow status is unavailable. Check again before starting another run."
           )
         }
+      } finally {
+        loading = false
       }
     }
     void poll()
+    document.addEventListener("visibilitychange", poll)
     return () => {
       active = false
       clearTimeout(timer)
+      document.removeEventListener("visibilitychange", poll)
     }
   }, [reviewId, busy, reload])
   async function run() {
@@ -557,7 +568,8 @@ function SuperFlow({
               : state.completed === 3
                 ? "All three reports are available below. Nothing was sent."
                 : state.queued
-                  ? "Queued for automatic review. You can close this panel."
+                  ? state.message ||
+                    "Queued for automatic review. You can close this panel."
                   : pending
                     ? state?.phase === "validating"
                       ? "Validating citations and saving reports…"

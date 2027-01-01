@@ -137,6 +137,14 @@ export type WorkflowAttempt = {
 export type WorkflowOverview = {
   worker: "external" | "local" | "request"
   checked: number | null
+  health:
+    | "starting"
+    | "checking"
+    | "healthy"
+    | "delayed"
+    | "failed"
+    | "unavailable"
+    | null
   automatic: boolean
   limited: boolean
   runs: WorkflowAttempt[]

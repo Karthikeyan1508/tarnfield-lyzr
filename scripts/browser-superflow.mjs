@@ -85,6 +85,7 @@ try {
       problems.push(name + " overflow " + JSON.stringify(overflow))
   }
   step = "assistant login"
+  await page.clock.install()
   await page.goto(origin)
   await page
     .getByLabel("Staff access key")
@@ -143,16 +144,59 @@ try {
     await inspect("IN-5", 2).waitFor()
     await filter("All statuses")
     if (width === 1440) {
+      step = "worker signals"
+      const refresh = page.getByRole("button", { name: "Refresh", exact: true })
+      for (const [health, label] of [
+        ["delayed", "Worker delayed"],
+        ["failed", "Check failed"],
+        ["unavailable", "Status unavailable"],
+        ["healthy", "Worker healthy"],
+      ]) {
+        fixtures.set("workflow-monitor", async (route) => {
+          const response = await route.fetch()
+          const data = await response.json()
+          await route.fulfill({
+            json: { ...data, automatic: true, worker: "local", health },
+          })
+        })
+        await refresh.click()
+        await text(label).waitFor()
+        if (health !== "healthy")
+          await page.getByText(/Queued submissions stay saved/).waitFor()
+        else
+          await page
+            .getByText(/Queued submissions stay saved/)
+            .waitFor({ state: "hidden" })
+      }
+      console.log(
+        "PASS delayed and failed worker checks, unavailable status and recovery"
+      )
       step = "monitor stale snapshot"
       fixtures.set("workflow-monitor", (route) =>
         route.fulfill({ status: 503, json: { error: "Offline" } })
       )
       await page.getByRole("button", { name: "Refresh", exact: true }).click()
       await text("Workflow updates unavailable").waitFor()
+      assert.equal(await text("Worker healthy").count(), 0)
       await inspect("IN-5", 2).waitFor()
       fixtures.delete("workflow-monitor")
       await page.getByRole("button", { name: "Refresh", exact: true }).click()
       await text("Workflow updates unavailable").waitFor({ state: "hidden" })
+      step = "idle monitor"
+      await page.clock.fastForward(301000)
+      await text("Updates paused").waitFor()
+      let pausedReads = 0
+      fixtures.set("workflow-monitor", (route) => {
+        pausedReads++
+        return route.continue()
+      })
+      await page.clock.fastForward(120000)
+      assert.equal(pausedReads, 0)
+      await refresh.click()
+      await text("Updates paused").waitFor({ state: "hidden" })
+      assert.equal(pausedReads, 1)
+      fixtures.delete("workflow-monitor")
+      console.log("PASS idle monitor pauses and refresh reads once")
     }
     step = "monitor open " + width
     const earlier = width === 375
@@ -208,6 +252,34 @@ try {
   }
   // Inject failures only in Chrome. The server refuses all workflow writes.
   for (const name of ["Birchway Office Supply", "Cedar Books LLC"]) {
+    step = name + " delayed queue"
+    fixtures.set("superflow-status", (route) =>
+      route.fulfill({
+        json: {
+          pending: true,
+          queued: true,
+          configured: true,
+          completed: 0,
+          failed: false,
+          message: "Still queued. No execution has started.",
+        },
+      })
+    )
+    await text(name + " [SuperFlow test]").click()
+    await tab("Agent").click()
+    await text("Still queued. No execution has started.").waitFor()
+    assert.equal(
+      await page
+        .getByRole("button", {
+          name: /Retry SuperFlow|Run SuperFlow|Run document read/,
+        })
+        .count(),
+      0
+    )
+    await page.keyboard.press("Escape")
+    await page.getByRole("dialog").waitFor({ state: "hidden" })
+    fixtures.clear()
+    console.log("PASS", name, "delayed queue avoids duplicate start controls")
     step = name + " interruption"
     const pending = {
       pending: true,
