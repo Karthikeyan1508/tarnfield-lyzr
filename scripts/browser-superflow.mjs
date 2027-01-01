@@ -142,7 +142,7 @@ try {
       step = "operations chart and refresh"
       await page.getByRole("button", { name: /^Metric ·/ }).click()
       await page.getByRole("menuitemradio", { name: "Turnaround" }).click()
-      await page.getByText(/Average time to a final decision/).waitFor()
+      await page.getByRole("button", { name: "Metric · Turnaround" }).waitFor()
       await page.getByRole("button", { name: /^Period ·/ }).click()
       await page.getByRole("menuitemradio", { name: "30 days" }).click()
       await page.getByRole("button", { name: "Period · 30 days" }).waitFor()

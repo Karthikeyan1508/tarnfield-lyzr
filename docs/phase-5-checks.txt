@@ -1,0 +1,22 @@
+Tarnfield | Phase 5 operations dashboard
+
+Application revision 96cfd41 | Synthetic pilot on the existing Ohio service
+PASS 163 automated tests, TypeScript, ESLint and production build.
+PASS Disposable PostgreSQL with 206 submissions and 206 failed attempts.
+     Checked paging, duplicate locations, multi-state evidence, expiry at
+     90 versus 91 days, overlapping holds and referral resolutions.
+PASS Hosted data compared with independent calculations from the shared
+     inbox and workflow records under assistant, underwriter and senior access.
+     Anonymous requests and a mismatched origin were denied.
+PASS Eight submissions at verification. Two on hold, four ready, no pending
+     referrals, one recorded quote and one decline. The two final decisions
+     averaged 93 seconds from receipt. The original Birchway conflict stayed
+     open and original Cedar remained eligible for review. Resolved copies
+     counted once each. Open reconciled value totalled $40.8M across four
+     cases. Six of six saved SuperFlow attempts were complete.
+PASS Hosted Chrome at 1440, 375 and 320 CSS pixels. Opened both originals
+     through filtered case lists, checked both referral outcomes, changed
+     chart metric and period, simulated a failed refresh in the browser,
+     reopened the view and checked the link to Workflows.
+PASS No new documents, submissions, Lyzr executions or decisions. Compared
+     records, runs and local credential files before and after the API checks.
