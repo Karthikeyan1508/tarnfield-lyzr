@@ -22,6 +22,7 @@
     "verify:evidence": "node --use-env-proxy scripts/verify-release.mjs",
     "verify:release": "npm test && npm run typecheck && npm run lint && npm run build && npm run test:ocr",
     "test:gmail": "node scripts/browser-gmail.mjs",
+    "test:review": "node scripts/browser-review.mjs",
     "test:ocr": "node scripts/browser-ocr.mjs",
     "test:browser": "node --use-env-proxy scripts/browser-superflow.mjs",
     "test:services": "node --use-env-proxy scripts/test-services.mjs",
