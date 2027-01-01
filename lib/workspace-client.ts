@@ -315,3 +315,55 @@ export async function getDirectory(): Promise<Directory> {
 export async function changeStaff(input: unknown): Promise<{ key?: string }> {
   return (await request("staff-change", JSON.stringify(input))).json()
 }
+
+export async function mailList(): Promise<import("./mail").MailItem[]> {
+  return (await request("mail-list")).json()
+}
+export async function inspectEmail(
+  file: File
+): Promise<import("./mail").Inspection> {
+  const form = new FormData()
+  form.set("file", file)
+  return (await request("mail-inspect", form)).json()
+}
+export async function receiveEmail(file: File): Promise<{ id: string }> {
+  const form = new FormData()
+  form.set("file", file)
+  return (await request("mail-receive", form)).json()
+}
+export async function previewEmail(
+  id: string,
+  reason: string
+): Promise<import("./mail").MailPreview> {
+  return (await request("mail-preview", JSON.stringify({ id, reason }))).json()
+}
+export async function saveEmail(
+  id: string,
+  reason: string,
+  token: string
+): Promise<Imported> {
+  return {
+    ...(await (
+      await request("mail-save", JSON.stringify({ id, reason, token }))
+    ).json()),
+    files: [],
+  }
+}
+export async function pilotSend(
+  approvalId: string,
+  reviewId: string,
+  recipient: string
+) {
+  await request(
+    "mail-dispatch",
+    JSON.stringify({ approvalId, reviewId, recipient })
+  )
+}
+export async function sourceMail(id: string) {
+  const blob = await (await request("mail-source", id)).blob()
+  const link = document.createElement("a")
+  link.href = URL.createObjectURL(blob)
+  link.download = "broker-message.eml"
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+}

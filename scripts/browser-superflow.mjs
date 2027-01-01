@@ -14,6 +14,8 @@ const operations = new Set([
   "logout",
   "staff-list",
   "account",
+  "mail-list",
+  "mail-inspect",
   "superflow-status",
   "superflow-history",
   "operations",
@@ -210,6 +212,32 @@ try {
   }
   for (const width of [1440, 375, 320]) {
     await page.setViewportSize({ width, height: width > 600 ? 960 : 850 })
+    step = "Broker mail " + width
+    await navigate("Broker mail", width)
+    for (const label of ["Outgoing", "History", "Received"])
+      await tab(label).click()
+    for (const [key, expected] of [
+      ["birchway", "IN-1 · Birchway Office Supply"],
+      ["cedar", "IN-2 · Cedar Books LLC"],
+    ]) {
+      step = key + " email inspection " + width
+      await page
+        .getByRole("button", { name: "Import email", exact: true })
+        .click()
+      const modal = page.getByRole("dialog")
+      const inspect = modal.getByRole("button", { name: "Inspect email" })
+      assert.ok(await inspect.isDisabled())
+      await modal
+        .getByLabel("Email file")
+        .setInputFiles("public/demo/mail/" + key + ".eml")
+      await inspect.click()
+      await modal.getByText(expected, { exact: true }).waitFor()
+      await modal.getByRole("button", { name: "Import message" }).waitFor()
+      await shot("mail-" + key + "-" + width)
+      await page.keyboard.press("Escape")
+      await modal.waitFor({ state: "hidden" })
+    }
+    console.log("PASS synthetic broker email inspection", width)
     for (const label of ["My cases", "Notifications"]) {
       step = label + " " + width
       await navigate(label, width)

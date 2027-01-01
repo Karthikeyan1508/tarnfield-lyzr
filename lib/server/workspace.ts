@@ -183,11 +183,24 @@ export function citations(doc: Attachment, packet: Packet) {
             : doc.source,
     }))
 }
+export type Receipt = { id: string; reason: string }
+export function applyReceipt(
+  sql: ReturnType<typeof database>,
+  receipt: Receipt,
+  reviewId: string,
+  actor: Staff
+) {
+  return sql.query(
+    "insert into tarnfield.mail_applied(mail_id,review_id,actor_id,reason) select $1,r.id,$3,$4 from tarnfield.reviews r where r.id=$2",
+    [receipt.id, reviewId, actor.id, receipt.reason]
+  )
+}
 export async function persist(
   files: File[],
   manualName: string,
   actor: Staff,
-  queueFlow = false
+  queueFlow = false,
+  receipt?: Receipt
 ) {
   let packet: Packet
   try {
@@ -288,6 +301,7 @@ export async function persist(
         ]
       )
     )
+    if (receipt) queries.push(applyReceipt(tx, receipt, reviewId, actor))
     const [insert] = await tx.transaction(queries)
     const row = insert[0]
     return {
@@ -365,11 +379,14 @@ export async function download(documentId: string) {
     [documentId]
   )
   if (!doc) return null
+  return readObject(doc.object_key, doc.sha256)
+}
+export async function readObject(key: string, expected: string) {
   const object = await storage().send(
-    new GetObjectCommand({ Bucket: bucket, Key: doc.object_key })
+    new GetObjectCommand({ Bucket: bucket, Key: key })
   )
   const bytes = await object.Body?.transformToByteArray()
-  if (!bytes || digest(bytes) !== doc.sha256)
+  if (!bytes || digest(bytes) !== expected)
     throw Error("Evidence integrity check failed")
   return bytes
 }

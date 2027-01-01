@@ -74,7 +74,7 @@ export function ApproveMessage({
     return (
       <Alert>
         <ClipboardCheck />
-        <AlertTitle>Approved · Not sent</AlertTitle>
+        <AlertTitle>Approved · See Broker mail</AlertTitle>
         <AlertDescription>
           {approval.actor} · {new Date(approval.at).toLocaleString()}
         </AlertDescription>
@@ -145,7 +145,7 @@ export function ApproveMessage({
   )
 }
 
-function Preview({ data }: { data: CorrectionPreview }) {
+export function Preview({ data }: { data: CorrectionPreview }) {
   return (
     <div className="flex flex-col gap-4">
       <p className="font-medium wrap-anywhere">
@@ -478,7 +478,7 @@ export function ReviewHistory({ history }: { history: Revision[] }) {
       {r.approval && (
         <Alert>
           <ClipboardCheck />
-          <AlertTitle>Approved · Not sent</AlertTitle>
+          <AlertTitle>Approved · No external email</AlertTitle>
           <AlertDescription>
             <p>
               {r.approval.actor} · {new Date(r.approval.at).toLocaleString()}

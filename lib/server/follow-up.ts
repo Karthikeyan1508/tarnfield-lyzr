@@ -4,6 +4,8 @@ import { guide } from "../../reference/appetite.ts"
 import { brokerVersion } from "../agents/broker.ts"
 import {
   citations,
+  applyReceipt,
+  type Receipt,
   database,
   openReviewSQL,
   decisionReviewSQL,
@@ -169,7 +171,8 @@ export async function correctEvidence(
   form: FormData,
   actor: Staff,
   save: boolean,
-  queueFlow = false
+  queueFlow = false,
+  receipt?: Receipt
 ) {
   const reviewId = form.get("reviewId"),
     reason = form.get("reason"),
@@ -205,6 +208,9 @@ export async function correctEvidence(
     const [, saved] = await sql.transaction([
       sql.query(lockSQL, [base.id]),
       sql.query(revisionSQL, params),
+      ...(receipt
+        ? [applyReceipt(sql, receipt, params[2] as string, actor)]
+        : []),
     ])
     if (!saved.length) throw new IntakeFailure(stale)
   })

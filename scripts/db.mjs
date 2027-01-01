@@ -43,6 +43,9 @@ try {
         "utf8"
       )
     )
+    await db.query(
+      await readFile(new URL("../db/004_mail.sql", import.meta.url), "utf8")
+    )
     await db.query("commit")
     console.log("Tarnfield schema ready · " + guide.version)
   } else if (

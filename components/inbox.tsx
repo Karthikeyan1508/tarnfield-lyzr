@@ -4,6 +4,7 @@ import { ownerLabel } from "@/lib/ownership"
 import dynamic from "next/dynamic"
 import { useEffect, useRef, useState } from "react"
 import {
+  Mail,
   Bell,
   ListChecks,
   ChartNoAxesCombined,
@@ -80,6 +81,7 @@ import {
   type Verification,
 } from "@/lib/submissions"
 
+const BrokerMail = dynamic(() => import("@/components/broker-mail"))
 const OperationsDashboard = dynamic(
   () => import("@/components/operations-dashboard"),
   { loading: () => <p role="status">Loading operations…</p> }
@@ -425,6 +427,7 @@ export function Inbox({
         },
         { id: "mine", name: "My cases", icon: ListChecks, rows: [] },
         ...groups,
+        { id: "mail", name: "Broker mail", icon: Mail, rows: [] },
         { id: "alerts", name: "Notifications", icon: Bell, rows: [] },
         { id: "workflows", name: "Workflows", icon: Workflow, rows: [] },
       ]
@@ -556,6 +559,16 @@ export function Inbox({
             >
               {mobileQueue}
             </OperationsDashboard>
+          </TabsContent>
+        ) : staff && tab === "mail" ? (
+          <TabsContent className="min-w-0" value="mail">
+            <BrokerMail
+              role={operator.role}
+              open={showRecord}
+              reviewing={!!current}
+            >
+              {mobileQueue}
+            </BrokerMail>
           </TabsContent>
         ) : monitoring ? (
           <TabsContent value="workflows" className="min-w-0">

@@ -222,6 +222,19 @@ Run `node --test tests/operations.test.mjs tests/decision.test.mjs` for isolated
 
 Use `node --test tests/decision.test.mjs` for isolated administration, withdrawal of access, conflict, correction, referral and decision coverage. The browser suite checks administration previews when the ignored local environment contains `TARNFIELD_ADMIN_KEY`. The test server blocks staff and case changes. This is a synthetic pilot using individual access keys. An identity provider, MFA, per-case data restrictions and production rate limiting remain separate work.
 
+## Phase 6 · Broker mail
+
+Use synthetic messages only. Run `npm run db:migrate` with the existing database settings to add the append-only receipt, evidence link and pilot outbox tables. The connected workspace uses the existing private storage bucket.
+
+1. Sign in as an assistant. Choose **Broker mail → Import email**, choose [Birchway's confirmation](public/demo/mail/birchway.eml) or [Cedar's replacement report](public/demo/mail/cedar.eml), then **Inspect email**. Check the proposed match, text and filenames. **Close** exits without importing. Use a disposable workspace for the remaining demonstration steps.
+2. **Import message** stores the original privately and adds a Received item. Include one .example sender, one TF reference in the subject, a plain-text body and only PDF or XLSX attachments. The maximum email size is 22 MB. Existing document limits also apply. Duplicate bytes or Message-ID cannot create a second receipt.
+3. **Review message** and independently verify the sender and source. A matching address is only a routing hint. Enter a verification reason, select **Preview evidence**, check the applicant and proposed changes, then **Verify and save**. A reply needs one matching reference and broker, with one correction at a time. A new packet needs a readable application. The server checks the stored bytes and current review again. The evidence and receipt link commit together. Existing workflow and referral rules still apply.
+4. Approve the exact broker draft in the case review. Under **Outgoing**, check the approved text and recipient before **Send to pilot outbox**. This separate confirmation records a simulation in **History**. A closed review or changed draft blocks release. Compliance access is read-only. The pilot does not connect to a provider or deliver external email.
+
+Optional local pickup uses the existing assistant key. Run `npm run mail:pickup` for one pass or `npm run mail:watch` to check once per minute while the process runs. Move completed synthetic .eml files into the private, Git-ignored `.broker-mail/` directory. Pickup leaves the files in place and imports only to Received. Investigate skipped messages with **Inspect email**. Stop the watcher with Ctrl+C. Do not enable it on real mail.
+
+Run `node --test tests/mail.test.mjs` for isolated import, evidence, approval, duplicate and restart checks.
+
 ## Phase 3 · Neon shared inbox
 
 Read [the walkthrough](docs/Tarnfield-Phase-3.md) for each table, relationship, example and underwriting rule. [The verification log](docs/verification.txt) contains the production build and service test results. The production configuration enables PostgreSQL and the private `uploads` bucket. The application handles authentication with individual staff keys. Neon Auth is disabled in this configuration.

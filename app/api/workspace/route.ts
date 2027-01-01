@@ -38,6 +38,14 @@ import { referralReviewers, saveReferral } from "@/lib/server/referrals"
 import { recordDecision } from "@/lib/server/decision"
 import { approveDraft, correctEvidence } from "@/lib/server/follow-up"
 
+import {
+  inspectMail,
+  mailSource,
+  mailbox,
+  receiveMail,
+  processMail,
+  dispatch,
+} from "@/lib/server/mail"
 export const runtime = "nodejs"
 export const maxDuration = 240
 
@@ -90,17 +98,21 @@ export async function POST(req: NextRequest) {
       !Number.isSafeInteger(length) ||
       length < 0 ||
       length >
-        (op === "import"
-          ? 16 * 1024 * 1024
-          : op === "correction-preview" || op === "correction-save"
-            ? 6 * 1024 * 1024
-            : op === "staff-change" ||
-                op === "case-assign" ||
-                op === "broker-approve" ||
-                op === "decision" ||
-                op === "referral"
-              ? 16384
-              : 1024)
+        (op === "mail-inspect" || op === "mail-receive"
+          ? 23 * 1024 * 1024
+          : op === "mail-preview" || op === "mail-save"
+            ? 8192
+            : op === "import"
+              ? 16 * 1024 * 1024
+              : op === "correction-preview" || op === "correction-save"
+                ? 6 * 1024 * 1024
+                : op === "staff-change" ||
+                    op === "case-assign" ||
+                    op === "broker-approve" ||
+                    op === "decision" ||
+                    op === "referral"
+                  ? 16384
+                  : 1024)
     )
       return json({ error: "Invalid request size." }, 413)
     const key = op === "login" ? (await req.text()).trim() : ""
@@ -140,6 +152,51 @@ export async function POST(req: NextRequest) {
         return json({ error: "Administrator access required." }, 403)
       if (op === "staff-list") return json(await directory())
       return json(await manageStaff(await req.json().catch(() => null), staff))
+    }
+    if (op === "mail-list") return json(await mailbox())
+    if (op === "mail-dispatch") {
+      if (staff.role === "compliance")
+        return json({ error: "Read-only access." }, 403)
+      return json(
+        await dispatch(await req.json().catch(() => null), staff),
+        201
+      )
+    }
+    if (op === "mail-source")
+      return new Response(new Uint8Array(await mailSource(await req.text())), {
+        headers: {
+          ...headers,
+          "Content-Type": "application/octet-stream",
+          "Content-Disposition": "attachment",
+          "X-Content-Type-Options": "nosniff",
+        },
+      })
+    if (
+      op === "mail-inspect" ||
+      op === "mail-receive" ||
+      op === "mail-preview" ||
+      op === "mail-save"
+    ) {
+      if (staff.role !== "assistant")
+        return json({ error: "Only assistants can process broker mail." }, 403)
+      if (op === "mail-inspect" || op === "mail-receive") {
+        const form = length ? await req.formData().catch(() => null) : null
+        const file = form?.get("file")
+        if (!(file instanceof File) || form?.getAll("file").length !== 1)
+          throw new IntakeFailure("Choose one synthetic email.")
+        if (op === "mail-inspect") return json(await inspectMail(file))
+        return json(await receiveMail(file, staff), 201)
+      }
+      const save = op === "mail-save"
+      const result = await processMail(
+        await req.json().catch(() => null),
+        staff,
+        save,
+        save && automationEnabled()
+      )
+      if (save && "remote" in result && result.remote)
+        schedule(staff, result.remote.reviewId)
+      return json(result, save ? 201 : 200)
     }
     if (op === "case-report")
       return json(
