@@ -22,7 +22,7 @@
     "verify:evidence": "node --use-env-proxy scripts/verify-release.mjs",
     "backup:pilot": "node --use-env-proxy scripts/pilot-backup.mjs create",
     "backup:verify": "node scripts/pilot-backup.mjs verify",
-    "verify:release": "npm test && npm run typecheck && npm run lint && npm run build && npm run test:ocr",
+    "verify:release": "npm test && npm run typecheck && npm run lint && npm run build && npm run test:ocr && npm run test:gmail && npm run test:review",
     "test:gmail": "node scripts/browser-gmail.mjs",
     "test:review": "node scripts/browser-review.mjs",
     "test:ocr": "node scripts/browser-ocr.mjs",
