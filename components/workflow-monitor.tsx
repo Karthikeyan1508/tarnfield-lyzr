@@ -206,9 +206,7 @@ export function WorkflowMonitor({ query, children, open }: Props) {
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-2">
-          <h1 className="font-heading text-[1.625rem] leading-tight font-semibold tracking-tight sm:text-[1.875rem]">
-            Workflow monitor
-          </h1>
+          <h1 className="workspace-heading">Workflow monitor</h1>
           <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             {paused && <Badge variant="secondary">Updates paused</Badge>}
             {health && (

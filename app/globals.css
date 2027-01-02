@@ -141,12 +141,17 @@
   }
   .queue-navigation [data-slot=tabs-trigger] {
     flex: none;
+    min-width: 0;
     height: 2.375rem;
     padding-inline: .75rem;
     gap: .625rem;
     color: var(--sidebar-foreground);
     border: 1px solid transparent;
     border-radius: 6px;
+  }
+  /* The sidebar uses a filled selection instead of the line tab indicator. */
+  .queue-navigation [data-slot=tabs-trigger]::after {
+    content: none;
   }
   .queue-navigation [data-slot=tabs-trigger]:hover {
     background: var(--sidebar-accent);
@@ -160,9 +165,7 @@
   .queue-navigation [data-slot=tabs-trigger][data-active] svg {
     color: var(--ring);
   }
-  .landing-field {
-    background-image: radial-gradient(var(--input) 1px, transparent 1px);
-    background-size: 14px 14px;
-    mask-image: linear-gradient(150deg, transparent 12%, black 110%);
+  .workspace-heading {
+    @apply font-heading text-[1.625rem] leading-tight font-semibold tracking-[-0.025em] sm:text-[1.875rem];
   }
 }

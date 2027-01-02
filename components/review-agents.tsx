@@ -681,7 +681,7 @@ export function ReviewAgents(props: FollowUpProps) {
             title="Broker correspondence"
             button="Check for a draft"
             prerequisite="Complete the document read and underwriting brief first."
-            description="Check whether the broker needs to clarify property values or provide loss history. Any draft stays here for human review. Nothing is approved or sent."
+            description="Review any request for missing or conflicting evidence. Approval saves the wording without sending email."
           />
         </TabsContent>
       </Tabs>

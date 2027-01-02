@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { useEffect, useState } from "react"
 import { Brand } from "@/components/brand"
 import { ArrowRight, FlaskConical } from "lucide-react"
@@ -82,33 +83,35 @@ export function Workspace({ preview }: { preview: boolean }) {
     )
   if (!state.staff && !state.demo)
     return (
-      <main className="grid min-h-dvh lg:grid-cols-[minmax(380px,44%)_1fr]">
-        <section className="relative isolate flex flex-col justify-between gap-14 overflow-hidden bg-sidebar p-7 text-sidebar-foreground sm:p-12 lg:p-16">
+      <main className="grid min-h-dvh grid-rows-[auto_1fr] lg:grid-cols-[44%_1fr] lg:grid-rows-1">
+        <section className="dark relative isolate flex flex-col gap-6 overflow-hidden bg-background px-6 py-6 text-foreground sm:px-10 lg:gap-14 lg:p-12 xl:p-16">
+          <Image
+            src="/warehouse.webp"
+            alt=""
+            fill
+            unoptimized
+            className="pointer-events-none -z-10 object-cover object-right max-lg:mask-l-from-30% max-lg:mask-l-to-65% lg:mask-t-from-30% lg:mask-t-to-65% lg:object-[85%_bottom]"
+          />
           <Brand />
-          <div className="relative z-10 flex flex-col items-start gap-5 lg:mb-28">
-            <p className="text-xs font-medium tracking-[0.065em] text-muted-foreground uppercase">
+          <div className="flex flex-col gap-4">
+            <p className="hidden text-sm font-medium text-muted-foreground lg:block">
               Commercial insurance
             </p>
-            <p className="max-w-md font-display text-4xl leading-[1.1] tracking-[-0.05em] text-foreground sm:text-5xl lg:text-6xl">
+            <p className="max-w-[13ch] font-display text-[1.65rem] leading-[1.08] font-semibold tracking-[-0.04em] text-balance sm:text-4xl lg:text-5xl xl:text-6xl">
               Underwriting workspace
             </p>
           </div>
-          <div className="hidden lg:block" />
-          <div
-            className="landing-field pointer-events-none absolute inset-0 -z-10"
-            aria-hidden
-          />
         </section>
-        <section className="flex items-center justify-center px-5 py-10 sm:p-10">
-          <Card className="w-full max-w-md shadow-none ring-0 sm:[--card-spacing:--spacing(9)]">
+        <section className="flex items-start justify-center px-6 py-8 sm:items-center sm:p-10">
+          <Card className="w-full max-w-md shadow-none ring-0 sm:[--card-spacing:--spacing(8)] max-sm:[&>*]:px-0">
             <CardHeader className="gap-2">
               <CardTitle>
-                <h1 className="font-heading text-3xl leading-tight font-medium tracking-tight">
+                <h1 className="font-heading text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">
                   Sign in to the inbox
                 </h1>
               </CardTitle>
               <CardDescription>
-                Use your private staff key to access shared submissions and
+                Use your staff access key to review shared submissions and
                 source files.
               </CardDescription>
             </CardHeader>
@@ -133,37 +136,49 @@ export function Workspace({ preview }: { preview: boolean }) {
                 }}
               >
                 <FieldGroup className="gap-5">
-                  <Field>
+                  <Field data-invalid={!!error}>
                     <FieldLabel htmlFor="key">Staff access key</FieldLabel>
                     <Input
                       type="password"
                       autoComplete="current-password"
                       name="key"
                       id="key"
+                      aria-invalid={!!error}
+                      aria-describedby={error ? "sign-in-error" : undefined}
                       required
                       maxLength={64}
                     />
                   </Field>
                   {error && (
-                    <p role="alert" className="text-sm text-destructive">
+                    <p
+                      id="sign-in-error"
+                      role="alert"
+                      className="text-sm text-destructive"
+                    >
                       {error}
                     </p>
                   )}
-                  <Button type="submit" size="lg" disabled={busy}>
+                  <Button
+                    type="submit"
+                    variant="brand"
+                    size="lg"
+                    disabled={busy}
+                  >
                     {busy ? "Signing in…" : "Open shared inbox"}
                     <ArrowRight data-icon="inline-end" />
                   </Button>
                 </FieldGroup>
               </form>
             </CardContent>
-            <CardFooter className="flex-col gap-3 border-t">
+            <CardFooter className="flex-col gap-3 border-t text-center">
               <p className="text-sm text-muted-foreground">
-                Try the workspace with synthetic data.
+                Explore synthetic cases without changing the shared inbox.
               </p>
               <Button
                 className="w-full"
                 type="button"
                 variant="outline"
+                disabled={busy}
                 onClick={() => {
                   setError("")
                   setState({ demo: true, records: [] })

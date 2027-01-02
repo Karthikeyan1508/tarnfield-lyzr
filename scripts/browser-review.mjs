@@ -54,6 +54,7 @@ try {
     const page = await browser.newPage({
       viewport: { width, height: width > 600 ? 950 : 820 },
       reducedMotion: "reduce",
+      timezoneId: "Asia/Kolkata",
       serviceWorkers: "block",
     })
     await page.clock.setFixedTime(new Date(now))
@@ -75,7 +76,14 @@ try {
         const id = req.postData()
         switch (url.searchParams.get("op")) {
           case "session":
-            return reply({ staff: user, records: await listInbox() })
+            // This instant falls on January 1 in the browser but December 31 in the inbox.
+            return reply({
+              staff: user,
+              records: (await listInbox()).map((record) => ({
+                ...record,
+                receivedAt: "2027-01-01T01:00:00Z",
+              })),
+            })
           case "account":
             return reply({})
           case "superflow-status":
@@ -113,8 +121,38 @@ try {
       )
     }
     await page.goto(origin)
-    if (role === "assistant") {
-      await text("Birchway Office Supply").click()
+    const assistantView = role === "assistant"
+    const applicant = assistantView
+      ? "Birchway Office Supply"
+      : "Cedar Books LLC"
+    const reference = assistantView ? "TF-1047" : "TF-1043"
+    const table = page.getByRole("table", { name: "Insurance submissions" })
+    const row = table.getByRole("row").filter({ hasText: applicant })
+    await row.waitFor()
+    assert((await row.innerText()).includes(reference))
+    await row.getByText("Dec 31", { exact: true }).waitFor()
+    const search = page.getByLabel("Search submissions")
+    await page.keyboard.press("/")
+    assert(await search.evaluate((el) => document.activeElement === el))
+    await page.keyboard.type(reference)
+    assert.equal(await table.getByRole("row").count(), 2)
+    await search.press("Escape")
+    assert.equal(await search.inputValue(), "")
+    await row.getByRole("button", { name: /^Review / }).click()
+    const sheet = page.getByRole("dialog")
+    await fit(sheet)
+    await sheet
+      .getByText("Broker reference · " + reference, { exact: true })
+      .waitFor()
+    if (assistantView) {
+      await button("Add corrected evidence").click()
+      const correction = page.getByRole("dialog", {
+        name: "Add corrected evidence",
+      })
+      await fit(correction)
+      assert(await button("Preview correction").isDisabled())
+      await correction.getByRole("button", { name: "Cancel" }).click()
+      await correction.waitFor({ state: "hidden" })
       await tab("Agent")
       await tab("3 · Broker")
       await button("Review for approval").click()
@@ -137,7 +175,7 @@ try {
         assert.equal(approvals, 1)
       }
     } else {
-      await text("Cedar Books LLC").click()
+      assert.equal(await button("Add corrected evidence").count(), 0)
       const actions = page.getByRole("group", { name: "Underwriting actions" })
       await actions.waitFor()
       assert.equal(await page.getByLabel("Decision reason").count(), 0)

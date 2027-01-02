@@ -118,7 +118,7 @@ function SearchBox({
     return () => window.removeEventListener("keydown", focusSearch)
   }, [])
   return (
-    <InputGroup className="order-2 sm:order-first sm:w-72 sm:shrink-0">
+    <InputGroup className="order-2 w-full sm:order-first sm:w-64 sm:shrink-0 lg:w-80">
       <InputGroupInput
         ref={input}
         value={query}
@@ -145,7 +145,7 @@ function SearchBox({
             <X />
           </InputGroupButton>
         ) : (
-          <Kbd>/</Kbd>
+          <Kbd className="hidden sm:inline-flex">/</Kbd>
         )}
       </InputGroupAddon>
     </InputGroup>
@@ -181,7 +181,7 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                 : "Status & next step"}
           </TableHead>
           <TableHead
-            className="w-20 pr-1 min-[420px]:w-36 sm:pr-5"
+            className="w-16 pr-1 min-[440px]:w-32 sm:pr-5"
             aria-sort={
               pending
                 ? "ascending"
@@ -241,6 +241,7 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                 ).toLocaleDateString("en-US", {
                   month: "short",
                   day: "numeric",
+                  timeZone: "America/New_York",
                 })
               : file.imported
                 ? "New"
@@ -256,9 +257,19 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
                   <span className="text-[0.9375rem] leading-5 font-semibold tracking-[-0.01em]">
                     {file.name}
                   </span>
-                  <span className="text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums">
-                    {file.id} · {docs} files
-                    <span className="xl:hidden"> · {file.coverage}</span>
+                  <span className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[0.8125rem] leading-[1.125rem] text-muted-foreground tabular-nums">
+                    <span>{file.id}</span>
+                    {file.imported?.reference && (
+                      <span className="font-medium text-foreground">
+                        · {file.imported.reference}
+                      </span>
+                    )}
+                    <span className="whitespace-nowrap">
+                      · {docs} {docs === 1 ? "file" : "files"}
+                    </span>
+                    <span className="whitespace-nowrap xl:hidden">
+                      · {file.coverage}
+                    </span>
                   </span>
                   {owner && (
                     <span className="text-xs text-muted-foreground">
@@ -290,19 +301,19 @@ function Queue({ rows, oldest, reverse, open }: QueueProps) {
               </TableCell>
               <TableCell className="hidden max-w-52 whitespace-normal sm:table-cell">
                 {status}
-                <p className="mt-0.5 text-[0.8125rem] leading-[1.125rem] wrap-anywhere text-muted-foreground">
+                <p className="mt-1 text-[0.8125rem] leading-[1.125rem] wrap-anywhere text-muted-foreground">
                   {action}
                 </p>
               </TableCell>
-              <TableCell className="pr-1 sm:pr-5 sm:align-middle">
-                <div className="flex flex-col items-start gap-2 min-[420px]:flex-row min-[420px]:items-center min-[420px]:justify-between">
+              <TableCell className="pr-1 align-top min-[440px]:align-middle sm:pr-5">
+                <div className="flex flex-col items-center gap-2 pt-2 min-[440px]:flex-row min-[440px]:justify-between min-[440px]:pt-0">
                   <span className="text-sm text-muted-foreground tabular-nums">
                     {received}
                   </span>
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={"Review " + file.name}
+                    aria-label={"Review " + file.name + " · " + file.id}
                     aria-haspopup="dialog"
                     onClick={(event) => {
                       event.stopPropagation()
@@ -541,7 +552,7 @@ export function Inbox({
           <div className="mt-10 mb-3 px-3 text-[0.6875rem] font-medium tracking-[.07em] text-muted-foreground uppercase">
             Submissions
           </div>
-          <TabsList aria-label="Submission stage">
+          <TabsList aria-label="Submission stage" className="shrink-0">
             {navigation.map(({ id, name, icon: Icon, rows }) => (
               <TabsTrigger value={id} key={id} aria-label={name}>
                 <Icon />
@@ -587,8 +598,8 @@ export function Inbox({
         ) : (
           <>
             <div className="flex flex-wrap items-center justify-between gap-5">
-              <div className="flex flex-col gap-2.5">
-                <h1 className="font-heading text-[1.625rem] leading-[1.22] font-semibold tracking-[-0.025em] sm:text-[1.875rem]">
+              <div className="flex flex-col gap-2">
+                <h1 className="workspace-heading">
                   {tab === "all" ? "Submission inbox" : currentGroup.name}
                 </h1>
                 <p className="text-sm leading-relaxed text-muted-foreground">
@@ -659,7 +670,7 @@ export function Inbox({
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <SearchBox query={query} change={setQuery} />
                 <span
-                  className="hidden text-sm text-muted-foreground lg:block"
+                  className="order-1 text-sm text-muted-foreground tabular-nums lg:order-none"
                   role="status"
                 >
                   {needle ? result.length + " of " : ""}

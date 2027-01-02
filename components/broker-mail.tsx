@@ -179,9 +179,7 @@ export default function BrokerMail({
     <div className="flex min-w-0 flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-2">
-          <h1 className="font-heading text-3xl font-semibold tracking-tight">
-            Broker mail
-          </h1>
+          <h1 className="workspace-heading">Broker mail</h1>
           <p className="text-sm text-muted-foreground">
             {gmail?.delivery
               ? "Synthetic pilot · Gmail restricted to approved test addresses"

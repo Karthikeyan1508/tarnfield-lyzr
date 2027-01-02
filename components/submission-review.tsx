@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { useRef, useState } from "react"
 import {
   CircleAlert,
   ClipboardCheck,
@@ -416,7 +416,7 @@ function Review({
             : result.finding === "CUO_REVIEW"
               ? "Above $50M, only the Chief Underwriting Officer may quote."
               : result.finding === "REFERRAL_REQUIRED"
-                ? "This operation falls outside the guide. An underwriter must refer the case for independent review."
+                ? "An underwriter must refer this exception for independent review. See the applicable guide checks below."
                 : "All required evidence is present. The requested limits are within the demo guide."
   return (
     <div className="flex flex-col gap-8">
@@ -432,9 +432,7 @@ function Review({
             <ClipboardCheck />
           )}
           <AlertTitle className="leading-5 text-foreground">
-            {result.finding === "REFERRAL_REQUIRED"
-              ? "Referral required"
-              : file.action}
+            {file.action}
           </AlertTitle>
           <AlertDescription className="leading-5">{summary}</AlertDescription>
         </Alert>
@@ -511,6 +509,7 @@ export function SubmissionReview({
   decision,
   expired,
 }: ReviewProps) {
+  const scrollArea = useRef<HTMLDivElement>(null)
   const remote = file.imported?.remote
   const confirmation = file.imported ? file.confirmation : undefined
   const files: CaseDocument[] = file.verified
@@ -550,20 +549,33 @@ export function SubmissionReview({
           )}
         </div>
       </SheetHeader>
-      <div className="min-h-0 flex-1 scroll-pt-12 overflow-y-auto overscroll-contain">
-        <div className="grid min-w-0 items-center gap-4 px-5 pt-3 pb-6 sm:gap-6 sm:px-9 sm:pt-4 sm:pb-7 md:grid-cols-[minmax(0,1fr)_minmax(14rem,34%)]">
+      <div
+        ref={scrollArea}
+        className="min-h-0 flex-1 scroll-pt-12 overflow-y-auto overscroll-contain"
+      >
+        <div className="grid min-w-0 items-center gap-4 px-5 pt-3 pb-6 sm:gap-6 sm:px-9 sm:pt-2 sm:pb-5 md:grid-cols-[minmax(0,1fr)_minmax(14rem,34%)]">
           <div className="flex min-w-0 flex-col gap-2">
-            <SheetTitle className="text-balance">{file.name}</SheetTitle>
+            <SheetTitle className="text-pretty">{file.name}</SheetTitle>
             <SheetDescription>
               {file.industry || "Operations unknown"}
+              {file.imported?.reference && (
+                <span className="block text-sm tabular-nums">
+                  Broker reference · {file.imported.reference}
+                </span>
+              )}
             </SheetDescription>
           </div>
           <Broker file={file} />
         </div>
-        <Tabs defaultValue={initialTab} className="gap-0">
+        <Tabs
+          defaultValue={initialTab}
+          className="gap-0"
+          onValueChange={() => scrollArea.current?.scrollTo({ top: 0 })}
+        >
           <div className="sticky top-0 z-10 border-b bg-popover px-2 sm:px-7">
             <TabsList
               variant="line"
+              aria-label="Case details"
               className="w-full justify-start gap-0 overflow-x-auto sm:gap-4"
             >
               <TabsTrigger className="sm:flex-none" value="review">
@@ -663,7 +675,7 @@ export function SubmissionReview({
             value="history"
             className="min-w-0 px-5 py-6 sm:px-9 sm:py-8"
           >
-            <ol className="flex flex-col divide-y leading-relaxed wrap-anywhere [&>li]:py-7 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0">
+            <ol className="flex flex-col divide-y leading-relaxed wrap-anywhere [&>li]:py-6 [&>li:first-child]:pt-0 [&>li:last-child]:pb-0 [&>li>h3+p]:mt-1.5">
               {remote?.assignments?.toReversed().map((entry) => (
                 <li key={entry.id}>
                   <p className="font-medium">
@@ -758,7 +770,7 @@ export function SubmissionReview({
           </TabsContent>
         </Tabs>
       </div>
-      <SheetFooter className="max-h-[40dvh] shrink-0 gap-3 overflow-y-auto border-t bg-muted/30 px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 sm:px-9 sm:py-5">
+      <SheetFooter className="max-h-[40dvh] shrink-0 gap-2 overflow-y-auto border-t bg-muted/30 px-5 py-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4 sm:px-9 sm:py-5">
         <div className="flex min-w-0 flex-col gap-3 text-pretty sm:flex-1">
           {decision && outcome(decision)?.action !== "refer" ? (
             <p className="text-sm text-muted-foreground" role="status">

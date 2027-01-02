@@ -547,7 +547,7 @@ export default function OperationsDashboard({
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-col gap-2">
-          <h1 className="font-heading text-[1.625rem] leading-tight font-semibold tracking-tight sm:text-[1.875rem]">
+          <h1 className="workspace-heading">
             {mode === "operations"
               ? "Underwriting operations"
               : caseFilters[mode]}
